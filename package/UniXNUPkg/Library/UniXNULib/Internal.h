@@ -294,6 +294,18 @@ typedef struct {
   UINTN          KitsSkipped;
 } UNIXNU_CONFIG;
 
+#if T733_USB_MENU
+UNIXNU_ENTRY *T733AppendRecovery (UNIXNU_CONFIG *Menu);
+typedef VOID (*T733_PROGRESS)(VOID *Context, CONST CHAR16 *Message);
+EFI_STATUS T733RebootRecovery (BOOLEAN *Attempted, T733_PROGRESS Show, VOID *Context);
+BOOLEAN T733TakeDiagnostic (VOID);
+BOOLEAN T733UsbStart (UNIXNU_CONFIG *Menu);
+BOOLEAN T733UsbPoll (UINTN *Selected);
+BOOLEAN T733UsbStop (VOID);
+VOID T733BootStage (UINTN Stage);
+VOID T733BootReturned (EFI_STATUS Status);
+#endif
+
 /**
   Find a config file on the boot volume or any other volume and parse it;
   fall back to the built-in configuration. Never fails.

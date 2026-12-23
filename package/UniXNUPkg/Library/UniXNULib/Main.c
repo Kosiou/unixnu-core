@@ -11,6 +11,14 @@
 
 STATIC EFI_SERIAL_IO_PROTOCOL  *mSerial;
 
+#if T733_USB_MENU
+STATIC VOID
+T733Progress (VOID *Context, CONST CHAR16 *Message)
+{
+  UniXNUUiDrawStatus ((UNIXNU_UI *)Context, 2, Message);
+}
+#endif
+
 VOID
 UniXNULogInit (
   VOID
@@ -61,6 +69,9 @@ UniXNURun (
   BOOLEAN          Countdown;
   UNIXNU_ENTRY         *Entry;
   UNIXNU_ENTRY         BootCopy;
+#if T733_USB_MENU
+  UNIXNU_ENTRY         *Recovery;
+#endif
 
   //
   // A boot manager waits for people; the 5 minute BDS watchdog does not.
@@ -106,6 +117,9 @@ UniXNURun (
   UniXNUInjectDrivers (ImageHandle, &Config, &Stats);
   UniXNUInjectAcpi (&Config, &Stats);
 
+#if T733_USB_MENU
+  Recovery = T733AppendRecovery (&Config);
+#endif
   UniXNUUiInit (&Config, &Ui);
 
   UnicodeSPrint (
@@ -122,6 +136,20 @@ UniXNURun (
   for ( ; ;) {
     Index  = UniXNUMenuRun (&Ui, &Config, Countdown);
     Entry  = &Config.Entries[Index];
+#if T733_USB_MENU
+    if (Entry == Recovery) {
+      BOOLEAN Attempted;
+      // MenuRun has already stopped the USB controller and its DMA.
+      Status = T733RebootRecovery (&Attempted, T733Progress, &Ui);
+      if (Attempted) {
+        // Preserve the last diagnostic message. Do not try any other boot path.
+        CpuDeadLoop ();
+      }
+      UnicodeSPrint (Ui.Notice, sizeof (Ui.Notice), L"TWRP request stopped: %r", Status);
+      Countdown = FALSE;
+      continue;
+    }
+#endif
     BootCopy = *Entry;
     if (Entry->Confirm != NULL) {
       UINTN  Choice;
@@ -154,7 +182,13 @@ UniXNURun (
       continue;
     }
 
+#if T733_USB_MENU
+    T733BootStage (0);
+#endif
     Status = UniXNUBootEntry (ImageHandle, &Config, &BootCopy);
+#if T733_USB_MENU
+    T733BootReturned (Status);
+#endif
     if ((Entry->Type == UniXNUEntryAction) && (Entry->Action == UniXNUActionExit)) {
       return EFI_SUCCESS;
     }

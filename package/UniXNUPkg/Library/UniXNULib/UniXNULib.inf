@@ -23,6 +23,8 @@
   Logo.c
   Main.c
   Menu.c
+  T733UsbMenu.c
+  T733Recovery.c
   Slice.c
   Toml.c
   Ui.c
@@ -38,6 +40,7 @@
   DebugLib
   DevicePathLib
   FdtLib
+  IoLib
   MemoryAllocationLib
   PcdLib
   PrintLib
@@ -52,6 +55,7 @@
   gUniXNUBlockSliceGuid        ## SOMETIMES_PRODUCES
 
 [Protocols]
+  gEfiUsbFunctionIoProtocolGuid     ## SOMETIMES_CONSUMES
   gEfiAcpiTableProtocolGuid         ## SOMETIMES_CONSUMES
   gEfiBlockIoProtocolGuid           ## SOMETIMES_CONSUMES ## SOMETIMES_PRODUCES
   gEfiPartitionInfoProtocolGuid     ## SOMETIMES_CONSUMES
