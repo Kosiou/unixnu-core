@@ -51,6 +51,19 @@ def info(message):
 
 
 def rewrite_sources():
+    doconf = XNU / 'SETUP/config/doconf'
+    tcsh = shutil.which('tcsh')
+    if tcsh and doconf.read_text().startswith('#!/bin/csh '):
+        doconf.write_text(doconf.read_text().replace('#!/bin/csh ', '#!' + tcsh + ' ', 1))
+    cmd = XNU / 'makedefs/MakeInc.cmd'
+    original = cmd.read_text()
+    edited = original
+    for tool in ('xcrun', 'plutil', 'codesign'):
+        resolved = shutil.which(tool)
+        if resolved and resolved not in edited:
+            edited = edited.replace('/usr/bin/' + tool, resolved)
+    if edited != original:
+        cmd.write_text(edited)
     # bsd/kern/makesyscalls.sh writes `\(sy_call_t *\)` inside an awk string. BSD awk and gawk drop the unknown
     # escape; Debian's default mawk keeps the backslash, and init_sysent.c does not compile. The escape is bogus
     # either way: remove it, and any generated file that carries it.
