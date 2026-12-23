@@ -55,6 +55,9 @@ RunXnu (
   UNIXNU_LOADER_KEXT             *Kexts;
   UINTN                         KextCount;
 
+#if T733_USB_MENU
+  T733BootStage (3);
+#endif
   Status = gBS->LocateProtocol (&gUniXNULoaderProtocolGuid, NULL, (VOID **)&Loader);
   if (EFI_ERROR (Status)) {
     UniXNULog ("xnu: no loader protocol installed; UniXNU does not provide one");
@@ -68,6 +71,9 @@ RunXnu (
     return EFI_UNSUPPORTED;
   }
 
+#if T733_USB_MENU
+  T733BootStage (4);
+#endif
   Status = UniXNUStageKexts (Config, Entry, &Kexts, &KextCount);
   if (EFI_ERROR (Status)) {
     return Status;
@@ -90,6 +96,9 @@ RunXnu (
   Request.Kexts          = Kexts;
   Request.KextCount      = KextCount;
   UniXNULog ("xnu: handing off %u staged kext(s) to loader", (UINT32)KextCount);
+#if T733_USB_MENU
+  T733BootStage (5);
+#endif
   Status = Loader->Boot (Loader, &Request);
   UniXNUFreeKexts (Kexts, KextCount);
   return Status;
@@ -138,12 +147,18 @@ UniXNUBootEntry (
     FirmwareFdt = NULL;
   }
 
+#if T733_USB_MENU
+  T733BootStage (1);
+#endif
   Status = UniXNUPrepareDeviceTree (Config, Entry, &Fdt, &FdtSize);
   if (EFI_ERROR (Status)) {
     return Status;
   }
 
   if (Entry->Initrd != NULL) {
+#if T733_USB_MENU
+    T733BootStage (2);
+#endif
     Status = UniXNUReadFile (Entry->Volume, Entry->Initrd, &Initrd, &InitrdSize);
     if (EFI_ERROR (Status)) {
       UniXNULog ("boot: cannot read initrd %s: %r", Entry->Initrd, Status);

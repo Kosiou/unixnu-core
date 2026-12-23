@@ -1,3 +1,27 @@
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 296a756..58d9447 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -271,11 +271,16 @@ tu_clone_trace_range(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+       tu_cond_exec_end(cs);
+    }
+ 
++   uint32_t extra_idle_dwords = 0;
+    if (!already_idle) {
+       tu_cs_emit_wfi(cs);
++      if (tu_cs_get_record_result(cs) == VK_SUCCESS) {
++         extra_idle_dwords = 1;
++      }
+    }
+    tu_cs_emit_pkt7(cs, CP_WAIT_FOR_ME, 0);
+-   tu_darwin_trace_command_cost(cmd->device, dst->external_generation, 0, 0, 1);
++   tu_darwin_trace_command_cost(cmd->device, dst->external_generation, 0, 0, 1,
++                                extra_idle_dwords);
+    dst->external_flags = external_flags;
+    u_trace_clone_append(begin, end, dst, cs, tu_copy_buffer);
+    dst->external_flags = 0;
+diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_darwin_trace.cc
+index e9e9d32..512f0d8 100644
 --- a/src/freedreno/vulkan/tu_darwin_trace.cc
 +++ b/src/freedreno/vulkan/tu_darwin_trace.cc
 @@ -18,17 +18,27 @@
@@ -33,7 +57,7 @@
  struct tu_darwin_trace_state {
     struct tu_device *device;
     pthread_t worker;
-@@ -37,9 +47,8 @@
+@@ -37,9 +47,8 @@ struct tu_darwin_trace_state {
     bool stop;
     uint32_t active_generation;
     NativeAdrenoTraceProducer producer;
@@ -45,7 +69,7 @@
     uint32_t dropped;
     uint32_t budget_dropped;
     uint32_t queue_dropped;
-@@ -54,6 +63,7 @@
+@@ -54,6 +63,7 @@ struct tu_darwin_trace_state {
     uint64_t timestamp_dwords;
     uint64_t copy_dwords;
     uint64_t wait_dwords;
@@ -53,7 +77,7 @@
     uint64_t stage_commands[12];
     mach_timebase_info_data_t timebase;
  };
-@@ -101,14 +111,17 @@
+@@ -101,14 +111,17 @@ trace_append_locked(tu_darwin_trace_state *state, uint32_t generation,
     if (!state->producer.producer_id || generation != state->producer.generation) {
        return;
     }
@@ -74,7 +98,7 @@
     pthread_cond_broadcast(&state->changed);
  }
  
-@@ -320,7 +333,7 @@
+@@ -320,7 +333,7 @@ trace_consume(struct u_trace_context *context, uint32_t generation, uint64_t tim
     }
  
     pthread_mutex_lock(&state->mutex);
@@ -83,7 +107,7 @@
            generation == state->producer.generation && state->producer.producer_id) {
        pthread_cond_wait(&state->changed, &state->mutex);
     }
-@@ -334,7 +347,9 @@
+@@ -334,7 +347,9 @@ trace_send(tu_darwin_trace_state *state)
     for (uint32_t sent = 0; ; ++sent) {
        NativeAdrenoTraceBatch batch = {};
        pthread_mutex_lock(&state->mutex);
@@ -94,7 +118,7 @@
            (p_atomic_read(&state->active_generation) && sent == 128)) {
           pthread_mutex_unlock(&state->mutex);
           return;
-@@ -342,12 +357,18 @@
+@@ -342,12 +357,18 @@ trace_send(tu_darwin_trace_state *state)
        batch.version = NativeAdrenoTraceVersion;
        batch.generation = state->producer.generation;
        batch.producer_id = state->producer.producer_id;
@@ -117,7 +141,7 @@
        pthread_cond_broadcast(&state->changed);
        pthread_mutex_unlock(&state->mutex);
  
-@@ -369,10 +390,11 @@
+@@ -369,10 +390,11 @@ trace_end(tu_darwin_trace_state *state)
     if (!state->end_records_written) {
        NativeAdrenoTraceEvent cost = trace_cpu_event(state, NativeAdrenoTraceTurnipInstrumentation,
                                                     "trace_command_dwords");
@@ -130,7 +154,7 @@
        trace_append_locked(state, state->producer.generation, cost);
  
        NativeAdrenoTraceEvent loss = trace_cpu_event(state, NativeAdrenoTraceTurnipRecordCounts,
-@@ -437,6 +459,8 @@
+@@ -437,6 +459,8 @@ trace_worker(void *opaque)
              state->timestamp_dwords = 0;
              state->copy_dwords = 0;
              state->wait_dwords = 0;
@@ -139,7 +163,7 @@
              state->end_records_written = false;
              p_atomic_set(&state->active_generation, producer.generation);
              pthread_mutex_unlock(&state->mutex);
-@@ -470,7 +494,7 @@
+@@ -470,7 +494,7 @@ trace_worker(void *opaque)
           deadline.tv_nsec -= 1000000000;
        }
        pthread_mutex_lock(&state->mutex);
@@ -148,7 +172,7 @@
           pthread_cond_timedwait(&state->changed, &state->mutex, &deadline);
        }
        pthread_mutex_unlock(&state->mutex);
-@@ -695,7 +719,7 @@
+@@ -695,7 +719,7 @@ tu_darwin_trace_retire(struct tu_device *device, struct tu_u_trace_submission_da
  void
  tu_darwin_trace_command_cost(struct tu_device *device, uint32_t generation,
                               uint32_t timestamp_dwords, uint32_t copy_dwords,
@@ -157,7 +181,7 @@
  {
     tu_darwin_trace_state *state = trace_state(device);
     if (!state || (!generation && !copy_dwords)) {
-@@ -706,6 +730,9 @@
+@@ -706,6 +730,9 @@ tu_darwin_trace_command_cost(struct tu_device *device, uint32_t generation,
        state->timestamp_dwords += timestamp_dwords;
        state->copy_dwords += copy_dwords;
        state->wait_dwords += wait_dwords;
@@ -167,9 +191,11 @@
     }
     pthread_mutex_unlock(&state->mutex);
  }
+diff --git a/src/freedreno/vulkan/tu_darwin_trace.h b/src/freedreno/vulkan/tu_darwin_trace.h
+index b561c68..9301618 100644
 --- a/src/freedreno/vulkan/tu_darwin_trace.h
 +++ b/src/freedreno/vulkan/tu_darwin_trace.h
-@@ -26,7 +26,7 @@
+@@ -26,7 +26,7 @@ void tu_darwin_trace_submit(struct tu_queue *queue, struct tu_cmd_buffer **comma
  void tu_darwin_trace_retire(struct tu_device *device, struct tu_u_trace_submission_data *data);
  void tu_darwin_trace_command_cost(struct tu_device *device, uint32_t generation,
                                   uint32_t timestamp_dwords, uint32_t copy_dwords,
@@ -178,7 +204,7 @@
  int tu_darwin_trace_call(struct tu_device *device, uint32_t method,
                           const void *input, size_t input_size,
                           void *output, size_t output_size);
-@@ -58,7 +58,7 @@
+@@ -58,7 +58,7 @@ static inline void tu_darwin_trace_retire(struct tu_device *, struct tu_u_trace_
  {
  }
  static inline void tu_darwin_trace_command_cost(struct tu_device *, uint32_t,
@@ -187,29 +213,11 @@
  {
  }
  static inline VkBool32 VKAPI_CALL tu_NativeAdrenoTraceEnabled(VkDevice)
---- a/src/freedreno/vulkan/tu_cmd_buffer.cc
-+++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -271,11 +271,16 @@
-       tu_cond_exec_end(cs);
-    }
- 
-+   uint32_t extra_idle_dwords = 0;
-    if (!already_idle) {
-       tu_cs_emit_wfi(cs);
-+      if (tu_cs_get_record_result(cs) == VK_SUCCESS) {
-+         extra_idle_dwords = 1;
-+      }
-    }
-    tu_cs_emit_pkt7(cs, CP_WAIT_FOR_ME, 0);
--   tu_darwin_trace_command_cost(cmd->device, dst->external_generation, 0, 0, 1);
-+   tu_darwin_trace_command_cost(cmd->device, dst->external_generation, 0, 0, 1,
-+                                extra_idle_dwords);
-    dst->external_flags = external_flags;
-    u_trace_clone_append(begin, end, dst, cs, tu_copy_buffer);
-    dst->external_flags = 0;
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index bf16cb5..ccc6b08 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -2291,7 +2291,7 @@
+@@ -2291,7 +2291,7 @@ tu_trace_record_ts(struct u_trace *ut, void *cs, void *timestamps,
  
     tu_cs_use_range(ts_cs, bo->iova + offset_B, sizeof(uint64_t), TU_RESOURCE_WRITE);
     tu_darwin_trace_command_cost((struct tu_device *)ut->utctx->pctx,
@@ -218,7 +226,7 @@
  
     if (CHIP == A6XX) {
        tu_cs_emit_pkt7(ts_cs, CP_EVENT_WRITE, 4);
-@@ -2379,7 +2379,7 @@
+@@ -2379,7 +2379,7 @@ tu_copy_buffer(struct u_trace_context *utctx, void *cmdstream,
     tu_cs_emit_qw(cs, src_iova);
     tu_cs_emit_qw(cs, bo_to->iova + to_offset_B);
     tu_darwin_trace_command_cost((struct tu_device *)utctx->pctx,
@@ -227,7 +235,7 @@
  }
  
  static void
-@@ -2440,10 +2440,23 @@
+@@ -2440,10 +2440,23 @@ tu_create_copy_timestamp_cs(struct tu_u_trace_submission_data *submission_data,
     }
  
     tu_cs *cs = &submission_data->timestamp_copy_data->cs;
@@ -251,7 +259,7 @@
     tu_cs_emit_pkt7(cs, CP_WAIT_FOR_ME, 0);
  
     for (uint32_t i = 0; i < cmd_buffer_count; i++) {
-@@ -2460,6 +2473,9 @@
+@@ -2460,6 +2473,9 @@ tu_create_copy_timestamp_cs(struct tu_u_trace_submission_data *submission_data,
     }
  
     tu_cs_emit_wfi(cs);

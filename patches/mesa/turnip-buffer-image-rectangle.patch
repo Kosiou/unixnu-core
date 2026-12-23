@@ -1,12 +1,11 @@
+diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
+index 0fe4b43..dd99f4e 100644
 --- a/src/freedreno/vulkan/tu_clear_blit.cc
 +++ b/src/freedreno/vulkan/tu_clear_blit.cc
-@@ -954,6 +954,39 @@
-                              .dest_type = nir_type_int32);
+@@ -957,6 +957,39 @@ build_ms_copy_fs_shader(void)
+    return b->shader;
+ }
  
-    nir_store_var(b, out_color, tex, 0xf);
-+   return b->shader;
-+}
-+
 +static nir_shader *
 +build_buffer_copy_fs_shader(void)
 +{
@@ -37,10 +36,13 @@
 +                           .dim = GLSL_SAMPLER_DIM_BUF,
 +                           .dest_type = nir_type_float32);
 +   nir_store_var(b, out_color, texel, 0xf);
-    return b->shader;
- }
- 
-@@ -1037,6 +1070,7 @@
++   return b->shader;
++}
++
+ static nir_shader *
+ build_clear_fs_shader(unsigned mrts)
+ {
+@@ -1037,6 +1070,7 @@ tu_init_clear_blit_shaders(struct tu_device *dev)
     compile_shader(dev, build_blit_fs_shader(false), 0, &offset, GLOBAL_SH_FS_BLIT);
     compile_shader(dev, build_blit_fs_shader(true), 0, &offset, GLOBAL_SH_FS_BLIT_ZSCALE);
     compile_shader(dev, build_ms_copy_fs_shader(), 0, &offset, GLOBAL_SH_FS_COPY_MS);
@@ -48,7 +50,7 @@
  
     for (uint32_t num_rts = 0; num_rts <= MAX_RTS; num_rts++) {
        compile_shader(dev, build_clear_fs_shader(num_rts), num_rts, &offset,
-@@ -1059,6 +1093,7 @@
+@@ -1059,6 +1093,7 @@ enum r3d_type {
     R3D_CLEAR,
     R3D_BLIT,
     R3D_MULTI_BLIT,
@@ -56,7 +58,7 @@
  };
  
  template <chip CHIP>
-@@ -1080,6 +1115,8 @@
+@@ -1080,6 +1115,8 @@ r3d_common(struct tu_cmd_buffer *cmd, struct tu_cs *cs, enum r3d_type type,
        fs_id = GLOBAL_SH_FS_BLIT_ZSCALE;
     else if (src_samples != VK_SAMPLE_COUNT_1_BIT)
        fs_id = GLOBAL_SH_FS_COPY_MS;
@@ -65,7 +67,7 @@
  
     unsigned num_rts = util_bitcount(rts_mask);
     if (type == R3D_CLEAR)
-@@ -1861,6 +1898,7 @@
+@@ -1861,6 +1898,7 @@ enum r3d_blit_param {
     R3D_USE_MULTI_BLIT = 1 << 3,
     R3D_OUTSIDE_PASS = 1 << 4,
     R3D_OVERLAPPING = 1 << 5,
@@ -73,7 +75,7 @@
  };
  
  template <chip CHIP>
-@@ -1918,8 +1956,9 @@
+@@ -1918,8 +1956,9 @@ r3d_setup(struct tu_cmd_buffer *cmd,
        }
     }
  
@@ -85,7 +87,7 @@
     r3d_common<CHIP>(cmd, cs, type, 1, blit_param & R3D_Z_SCALE, src_samples,
                      dst_samples);
  
-@@ -2787,6 +2826,12 @@
+@@ -2787,6 +2826,12 @@ copy_compressed(VkFormat format,
        *height = DIV_ROUND_UP(*height, block_height);
  }
  
@@ -98,13 +100,13 @@
  /* tu_buffer_image_copy_stats counts the commands and texels recorded for one
   * Vulkan buffer-to-image copy, including all of its regions and layers. */
  struct tu_buffer_image_copy_stats {
-@@ -2794,8 +2839,75 @@
+@@ -2794,8 +2839,75 @@ struct tu_buffer_image_copy_stats {
     uint64_t rows;           /* Copied rows across every region and layer. */
     uint64_t commands;       /* CP_BLIT and RECTLIST draw packets. */
     uint64_t batched_draws;  /* RECTLIST packets using the multi-blit shader. */
 +   uint32_t paths;          /* Copy paths used by any region or layer. */
  };
-+
+ 
 +template <chip CHIP>
 +static bool
 +tu_copy_buffer_to_image_rectangle(struct tu_cmd_buffer *cmd,
@@ -119,7 +121,7 @@
 +       !((src_va & 63) || (pitch & 63))) {
 +      return false;
 +   }
- 
++
 +   switch (format) {
 +   case PIPE_FORMAT_R8_UNORM:
 +   case PIPE_FORMAT_R8G8_UNORM:
@@ -174,7 +176,7 @@
  template <chip CHIP>
  static bool
  tu_copy_buffer_to_image_batched(struct tu_cmd_buffer *cmd,
-@@ -2890,6 +3002,7 @@
+@@ -2890,6 +3002,7 @@ tu_copy_buffer_to_image_batched(struct tu_cmd_buffer *cmd,
        }
     }
  
@@ -182,21 +184,22 @@
     r3d_teardown<CHIP>(cmd, cs);
     return true;
  }
-@@ -2947,12 +3060,21 @@
+@@ -2945,6 +3058,14 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
+    tu_image_view_copy<CHIP>(&dst, dst_image, dst_format,
+                             &info->imageSubresource, offset.z);
  
-    if (info->imageSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
-        dst_image->layout[0].nr_samples == 1 &&
++   if (info->imageSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
++       dst_image->layout[0].nr_samples == 1 &&
 +       tu_copy_buffer_to_image_rectangle<CHIP>(cmd, &dst, dst_format,
 +          vk_buffer_address(&src_buffer->vk, info->bufferOffset), pitch,
 +          layer_size, layers, offset, extent, stats)) {
 +      return;
 +   }
 +
-+   if (info->imageSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
-+       dst_image->layout[0].nr_samples == 1 &&
+    if (info->imageSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
+        dst_image->layout[0].nr_samples == 1 &&
         tu_copy_buffer_to_image_batched<CHIP>(cmd, &dst, dst_format,
-           vk_buffer_address(&src_buffer->vk, info->bufferOffset), pitch,
-           layer_size, layers, offset, extent, stats)) {
+@@ -2953,6 +3074,7 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
        return;
     }
  
@@ -204,7 +207,7 @@
     ops->setup(cmd, cs, src_format, dst_format,
                info->imageSubresource.aspectMask, blit_param, false, dst_image->layout[0].ubwc,
                (VkSampleCountFlagBits) dst_image->layout[0].nr_samples,
-@@ -3059,7 +3181,7 @@
+@@ -3059,7 +3181,7 @@ tu_CmdCopyBufferToImage2(VkCommandBuffer commandBuffer,
     }
  
     trace_end_copy_buffer_to_image(&cmd->trace, &cmd->cs, stats.bytes, stats.rows,
@@ -213,31 +216,11 @@
  }
  TU_GENX(tu_CmdCopyBufferToImage2);
  
---- a/src/freedreno/vulkan/tu_device.h
-+++ b/src/freedreno/vulkan/tu_device.h
-@@ -51,6 +51,7 @@
-    GLOBAL_SH_FS_BLIT,
-    GLOBAL_SH_FS_BLIT_ZSCALE,
-    GLOBAL_SH_FS_COPY_MS,
-+   GLOBAL_SH_FS_COPY_BUFFER,
-    GLOBAL_SH_FS_CLEAR0,
-    GLOBAL_SH_FS_CLEAR_MAX = GLOBAL_SH_FS_CLEAR0 + MAX_RTS,
-    GLOBAL_SH_COUNT,
---- a/src/freedreno/vulkan/tu_tracepoints.py
-+++ b/src/freedreno/vulkan/tu_tracepoints.py
-@@ -236,7 +236,8 @@
-     end_args=[Arg(type='uint64_t', var='bytes', c_format='%" PRIu64 "'),
-               Arg(type='uint64_t', var='rows', c_format='%" PRIu64 "'),
-               Arg(type='uint64_t', var='commands', c_format='%" PRIu64 "'),
--              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "')])
-+              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "'),
-+              Arg(type='uint32_t', var='paths', c_format='%u')])
- 
- begin_end_tp('copy_image_to_buffer',
-     toggle_name='clear_blit',
+diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_darwin_trace.cc
+index ee097c1..018cd77 100644
 --- a/src/freedreno/vulkan/tu_darwin_trace.cc
 +++ b/src/freedreno/vulkan/tu_darwin_trace.cc
-@@ -321,6 +321,15 @@
+@@ -321,6 +321,15 @@ trace_consume(struct u_trace_context *context, uint32_t generation, uint64_t tim
        trace_argument(&event, NativeAdrenoTraceArgDrawCount, data->commands);
        trace_argument(&event, NativeAdrenoTraceArgCopyRows, data->rows);
        trace_argument(&event, NativeAdrenoTraceArgCopyBatchedDraws, data->batched_draws);
@@ -253,3 +236,29 @@
     } else if (begin && !strcmp(stage, "copy_image_to_buffer")) {
        const struct trace_start_copy_image_to_buffer *data =
           (const struct trace_start_copy_image_to_buffer *)payload;
+diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
+index ad8ad47..b602acf 100644
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -51,6 +51,7 @@ enum global_shader {
+    GLOBAL_SH_FS_BLIT,
+    GLOBAL_SH_FS_BLIT_ZSCALE,
+    GLOBAL_SH_FS_COPY_MS,
++   GLOBAL_SH_FS_COPY_BUFFER,
+    GLOBAL_SH_FS_CLEAR0,
+    GLOBAL_SH_FS_CLEAR_MAX = GLOBAL_SH_FS_CLEAR0 + MAX_RTS,
+    GLOBAL_SH_COUNT,
+diff --git a/src/freedreno/vulkan/tu_tracepoints.py b/src/freedreno/vulkan/tu_tracepoints.py
+index af7cb46..3305975 100644
+--- a/src/freedreno/vulkan/tu_tracepoints.py
++++ b/src/freedreno/vulkan/tu_tracepoints.py
+@@ -236,7 +236,8 @@ begin_end_tp('copy_buffer_to_image',
+     end_args=[Arg(type='uint64_t', var='bytes', c_format='%" PRIu64 "'),
+               Arg(type='uint64_t', var='rows', c_format='%" PRIu64 "'),
+               Arg(type='uint64_t', var='commands', c_format='%" PRIu64 "'),
+-              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "')])
++              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "'),
++              Arg(type='uint32_t', var='paths', c_format='%u')])
+ 
+ begin_end_tp('copy_image_to_buffer',
+     toggle_name='clear_blit',

@@ -1,109 +1,8 @@
-diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
---- a/src/freedreno/vulkan/tu_knl_darwin.cc
-+++ b/src/freedreno/vulkan/tu_knl_darwin.cc
-@@ -31,6 +31,7 @@
- #include "tu_cs.h"
- #include "tu_device.h"
- #include "tu_darwin_trace.h"
-+#include "tu_darwin_pm4.h"
- #include "tu_dynamic_rendering.h"
- #include "tu_knl.h"
- #include "tu_pipeline.h"
-@@ -2024,6 +2025,8 @@
-    struct util_dynarray native_ranges; /* NativeAdrenoAbiSubmitResourceV2 */
-    VkResult result;
-    uint32_t fallback_reasons;
-+   uint64_t recording_ids[256];
-+   unsigned recording_count;
- };
- 
- struct darwin_submit_resource {
-@@ -2103,6 +2106,10 @@
- {
-    struct tu_darwin_queue_submit *submit = (struct tu_darwin_queue_submit *)_submit;
-    submit->fallback_reasons |= cmd->resource_fallback_reasons;
-+   if (submit->recording_count < ARRAY_SIZE(submit->recording_ids)) {
-+      submit->recording_ids[submit->recording_count] = cmd->darwin_trace_id;
-+   }
-+   ++submit->recording_count;
- 
-    const struct tu_cs *streams[] = {
-       &cmd->cs, &cmd->draw_cs, &cmd->tile_store_cs, &cmd->draw_epilogue_cs,
-@@ -2875,6 +2882,32 @@
-    }
- }
- 
-+static tu_darwin_pm4_snapshot *
-+darwin_capture_pm4(struct tu_queue *queue, struct tu_darwin_queue_submit *submit)
-+{
-+   if (!util_dynarray_num_elements(&submit->commands, NativeAdrenoAbiSubmitBuffer)) {
-+      return nullptr;
-+   }
-+   tu_darwin_pm4_snapshot *capture = tu_darwin_pm4_begin(queue);
-+   if (!capture) {
-+      return nullptr;
-+   }
-+   util_dynarray_foreach (&submit->resources, struct darwin_submit_resource, resource) {
-+      tu_darwin_pm4_resource(capture, resource->bo);
-+   }
-+   util_dynarray_foreach (&submit->commands, NativeAdrenoAbiSubmitBuffer, command) {
-+      tu_darwin_pm4_ib(capture, command->iova, command->bytes);
-+   }
-+   for (unsigned i = 0; i < MIN2(submit->recording_count, ARRAY_SIZE(submit->recording_ids)); ++i) {
-+      tu_darwin_pm4_command(capture, submit->recording_ids[i]);
-+   }
-+   if (submit->recording_count > ARRAY_SIZE(submit->recording_ids)) {
-+      tu_darwin_pm4_command(capture, 0);
-+   }
-+   tu_darwin_pm4_prepare(capture);
-+   return capture;
-+}
-+
- static VkResult
- darwin_queue_submit(struct tu_queue *queue, void *_submit,
-                     struct vk_sync_wait *waits, uint32_t wait_count,
-@@ -2895,8 +2928,10 @@
-          return result;
-       }
-       uint32_t completion = 0;
-+      tu_darwin_pm4_snapshot *capture = darwin_capture_pm4(queue, submit);
-       result = darwin_submit_v2(queue, submit, caps, &completion,
-          waits, wait_count, signals, signal_count);
-+      tu_darwin_pm4_end(capture, result, completion);
-       if (result != VK_SUCCESS) {
-          return result;
-       }
-@@ -2929,6 +2964,7 @@
- 
-       const NativeAdrenoAbiSubmitBuffer *all =
-          util_dynarray_element(&submit->commands, NativeAdrenoAbiSubmitBuffer, 0);
-+      tu_darwin_pm4_snapshot *capture = darwin_capture_pm4(queue, submit);
-       const unsigned increment = caps.version ? total : (unsigned)NativeAdrenoAbiMaxBuffers;
-       for (unsigned at = 0; at < total; at += increment) {
-          unsigned count = MIN2(total - at, (unsigned)NativeAdrenoAbiMaxBuffers);
-@@ -2936,14 +2972,17 @@
-          VkResult result = caps.version ?
-             darwin_submit_v2(queue, submit, caps, &chunk_fence) :
-             darwin_submit_chunk(queue, all + at, count, &chunk_fence);
--         if (result != VK_SUCCESS)
-+         if (result != VK_SUCCESS) {
-+            tu_darwin_pm4_end(capture, result, fence);
-             return result;
-+         }
-          darwin_publish_resource_fence(submit, chunk_fence);
-          pthread_mutex_lock(&dw.lock);
-          darwin_note_fence(&dw, chunk_fence);
-          pthread_mutex_unlock(&dw.lock);
-          fence = chunk_fence;
-       }
-+      tu_darwin_pm4_end(capture, VK_SUCCESS, fence);
-       p_atomic_set(&queue->fence, fence);
-    } else {
-       /* Nothing to run: the signals resolve with the last earlier submission. */
 diff --git a/src/freedreno/vulkan/meson.build b/src/freedreno/vulkan/meson.build
+index 30addd9..9058211 100644
 --- a/src/freedreno/vulkan/meson.build
 +++ b/src/freedreno/vulkan/meson.build
-@@ -139,7 +139,7 @@
+@@ -139,7 +139,7 @@ endif
  
  if freedreno_kmds.contains('darwin')
    tu_flags += '-DTU_HAS_DARWIN'
@@ -112,31 +11,9 @@ diff --git a/src/freedreno/vulkan/meson.build b/src/freedreno/vulkan/meson.build
    tu_flags += '-DTU_BUILTIN_SOURCE_ID="' + get_option('tu-builtin-source-id') + '"'
    if get_option('tu-builtin-pack-header') != ''
      tu_flags += '-DTU_BUILTIN_PACK_HEADER="' + get_option('tu-builtin-pack-header') + '"'
-diff --git a/src/freedreno/vulkan/tu_darwin_pm4.h b/src/freedreno/vulkan/tu_darwin_pm4.h
-new file mode 100644
---- /dev/null
-+++ b/src/freedreno/vulkan/tu_darwin_pm4.h
-@@ -0,0 +1,18 @@
-+/* SPDX-License-Identifier: MIT */
-+#ifndef TU_DARWIN_PM4_H
-+#define TU_DARWIN_PM4_H
-+
-+#include <stdint.h>
-+
-+struct tu_bo;
-+struct tu_queue;
-+struct tu_darwin_pm4_snapshot;
-+
-+struct tu_darwin_pm4_snapshot *tu_darwin_pm4_begin(struct tu_queue *queue);
-+void tu_darwin_pm4_resource(struct tu_darwin_pm4_snapshot *capture, struct tu_bo *bo);
-+void tu_darwin_pm4_ib(struct tu_darwin_pm4_snapshot *capture, uint64_t address, uint32_t bytes);
-+void tu_darwin_pm4_command(struct tu_darwin_pm4_snapshot *capture, uint64_t recording_id);
-+void tu_darwin_pm4_prepare(struct tu_darwin_pm4_snapshot *capture);
-+void tu_darwin_pm4_end(struct tu_darwin_pm4_snapshot *capture, int32_t result, uint32_t completion);
-+
-+#endif
 diff --git a/src/freedreno/vulkan/tu_darwin_pm4.cc b/src/freedreno/vulkan/tu_darwin_pm4.cc
 new file mode 100644
+index 0000000..157b1cd
 --- /dev/null
 +++ b/src/freedreno/vulkan/tu_darwin_pm4.cc
 @@ -0,0 +1,458 @@
@@ -598,3 +475,130 @@ new file mode 100644
 +      state.store(ready, std::memory_order_release);
 +   }
 +}
+diff --git a/src/freedreno/vulkan/tu_darwin_pm4.h b/src/freedreno/vulkan/tu_darwin_pm4.h
+new file mode 100644
+index 0000000..867d773
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_darwin_pm4.h
+@@ -0,0 +1,18 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef TU_DARWIN_PM4_H
++#define TU_DARWIN_PM4_H
++
++#include <stdint.h>
++
++struct tu_bo;
++struct tu_queue;
++struct tu_darwin_pm4_snapshot;
++
++struct tu_darwin_pm4_snapshot *tu_darwin_pm4_begin(struct tu_queue *queue);
++void tu_darwin_pm4_resource(struct tu_darwin_pm4_snapshot *capture, struct tu_bo *bo);
++void tu_darwin_pm4_ib(struct tu_darwin_pm4_snapshot *capture, uint64_t address, uint32_t bytes);
++void tu_darwin_pm4_command(struct tu_darwin_pm4_snapshot *capture, uint64_t recording_id);
++void tu_darwin_pm4_prepare(struct tu_darwin_pm4_snapshot *capture);
++void tu_darwin_pm4_end(struct tu_darwin_pm4_snapshot *capture, int32_t result, uint32_t completion);
++
++#endif
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index e889234..f0b985a 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -31,6 +31,7 @@
+ #include "tu_cs.h"
+ #include "tu_device.h"
+ #include "tu_darwin_trace.h"
++#include "tu_darwin_pm4.h"
+ #include "tu_dynamic_rendering.h"
+ #include "tu_knl.h"
+ #include "tu_pipeline.h"
+@@ -2024,6 +2025,8 @@ struct tu_darwin_queue_submit {
+    struct util_dynarray native_ranges; /* NativeAdrenoAbiSubmitResourceV2 */
+    VkResult result;
+    uint32_t fallback_reasons;
++   uint64_t recording_ids[256];
++   unsigned recording_count;
+ };
+ 
+ struct darwin_submit_resource {
+@@ -2103,6 +2106,10 @@ tu_darwin_submit_add_resources(struct tu_device *dev, void *_submit,
+ {
+    struct tu_darwin_queue_submit *submit = (struct tu_darwin_queue_submit *)_submit;
+    submit->fallback_reasons |= cmd->resource_fallback_reasons;
++   if (submit->recording_count < ARRAY_SIZE(submit->recording_ids)) {
++      submit->recording_ids[submit->recording_count] = cmd->darwin_trace_id;
++   }
++   ++submit->recording_count;
+ 
+    const struct tu_cs *streams[] = {
+       &cmd->cs, &cmd->draw_cs, &cmd->tile_store_cs, &cmd->draw_epilogue_cs,
+@@ -2875,6 +2882,32 @@ darwin_publish_resource_fence(struct tu_darwin_queue_submit *submit, uint32_t fe
+    }
+ }
+ 
++static tu_darwin_pm4_snapshot *
++darwin_capture_pm4(struct tu_queue *queue, struct tu_darwin_queue_submit *submit)
++{
++   if (!util_dynarray_num_elements(&submit->commands, NativeAdrenoAbiSubmitBuffer)) {
++      return nullptr;
++   }
++   tu_darwin_pm4_snapshot *capture = tu_darwin_pm4_begin(queue);
++   if (!capture) {
++      return nullptr;
++   }
++   util_dynarray_foreach (&submit->resources, struct darwin_submit_resource, resource) {
++      tu_darwin_pm4_resource(capture, resource->bo);
++   }
++   util_dynarray_foreach (&submit->commands, NativeAdrenoAbiSubmitBuffer, command) {
++      tu_darwin_pm4_ib(capture, command->iova, command->bytes);
++   }
++   for (unsigned i = 0; i < MIN2(submit->recording_count, ARRAY_SIZE(submit->recording_ids)); ++i) {
++      tu_darwin_pm4_command(capture, submit->recording_ids[i]);
++   }
++   if (submit->recording_count > ARRAY_SIZE(submit->recording_ids)) {
++      tu_darwin_pm4_command(capture, 0);
++   }
++   tu_darwin_pm4_prepare(capture);
++   return capture;
++}
++
+ static VkResult
+ darwin_queue_submit(struct tu_queue *queue, void *_submit,
+                     struct vk_sync_wait *waits, uint32_t wait_count,
+@@ -2895,8 +2928,10 @@ darwin_queue_submit(struct tu_queue *queue, void *_submit,
+          return result;
+       }
+       uint32_t completion = 0;
++      tu_darwin_pm4_snapshot *capture = darwin_capture_pm4(queue, submit);
+       result = darwin_submit_v2(queue, submit, caps, &completion,
+          waits, wait_count, signals, signal_count);
++      tu_darwin_pm4_end(capture, result, completion);
+       if (result != VK_SUCCESS) {
+          return result;
+       }
+@@ -2929,6 +2964,7 @@ darwin_queue_submit(struct tu_queue *queue, void *_submit,
+ 
+       const NativeAdrenoAbiSubmitBuffer *all =
+          util_dynarray_element(&submit->commands, NativeAdrenoAbiSubmitBuffer, 0);
++      tu_darwin_pm4_snapshot *capture = darwin_capture_pm4(queue, submit);
+       const unsigned increment = caps.version ? total : (unsigned)NativeAdrenoAbiMaxBuffers;
+       for (unsigned at = 0; at < total; at += increment) {
+          unsigned count = MIN2(total - at, (unsigned)NativeAdrenoAbiMaxBuffers);
+@@ -2936,14 +2972,17 @@ darwin_queue_submit(struct tu_queue *queue, void *_submit,
+          VkResult result = caps.version ?
+             darwin_submit_v2(queue, submit, caps, &chunk_fence) :
+             darwin_submit_chunk(queue, all + at, count, &chunk_fence);
+-         if (result != VK_SUCCESS)
++         if (result != VK_SUCCESS) {
++            tu_darwin_pm4_end(capture, result, fence);
+             return result;
++         }
+          darwin_publish_resource_fence(submit, chunk_fence);
+          pthread_mutex_lock(&dw.lock);
+          darwin_note_fence(&dw, chunk_fence);
+          pthread_mutex_unlock(&dw.lock);
+          fence = chunk_fence;
+       }
++      tu_darwin_pm4_end(capture, VK_SUCCESS, fence);
+       p_atomic_set(&queue->fence, fence);
+    } else {
+       /* Nothing to run: the signals resolve with the last earlier submission. */

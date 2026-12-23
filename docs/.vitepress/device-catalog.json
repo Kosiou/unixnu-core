@@ -10,6 +10,11 @@
     "title_zh": "Benesse TAB-A04-BR3（a04br3）"
   },
   {
+    "name": "ace6",
+    "title": "OnePlus Ace 6 PLQ110 (OP6113L1): SM8750 Sun v1, 12 GiB, AA605 panel, S3910 touch",
+    "title_zh": "OnePlus Ace 6 PLQ110 (OP6113L1): SM8750 Sun v1, 12 GiB, AA605 panel, S3910 touch"
+  },
+  {
     "name": "alioth",
     "title": "Redmi K40 (alioth)",
     "title_zh": "Redmi K40（alioth）"
@@ -23,6 +28,11 @@
     "name": "alioth-songchiyu",
     "title": "Xiaomi Redmi K40 (alioth, M2012K11AC) (songchiyu)",
     "title_zh": "Xiaomi Redmi K40 (alioth, M2012K11AC) (songchiyu)"
+  },
+  {
+    "name": "alioth-taishang1024",
+    "title": "Xiaomi Redmi K40 (alioth, M2012K11AC) (Taishang1024)",
+    "title_zh": "Xiaomi Redmi K40 (alioth, M2012K11AC) (Taishang1024)"
   },
   {
     "name": "alioth-yang232138",
@@ -78,6 +88,21 @@
     "name": "cepheus",
     "title": "Xiaomi Mi 9 (cepheus)",
     "title_zh": "小米 9（cepheus）"
+  },
+  {
+    "name": "cepheus-c0der88",
+    "title": "Xiaomi Mi 9 (c0der88)",
+    "title_zh": "Xiaomi Mi 9 (c0der88)"
+  },
+  {
+    "name": "cepheus-didazhiqian",
+    "title": "Xiaomi Mi 9 (cepheus) (didazhiqian)",
+    "title_zh": "Xiaomi Mi 9 (cepheus) (didazhiqian)"
+  },
+  {
+    "name": "cepheus-yangqi0408",
+    "title": "Xiaomi Mi 9 (cepheus) (YangQi0408)",
+    "title_zh": "Xiaomi Mi 9 (cepheus) (YangQi0408)"
   },
   {
     "name": "cheeseburger",
@@ -185,6 +210,11 @@
     "title_zh": "OnePlus 6 (keyfan)"
   },
   {
+    "name": "enchilada-wangshaofan82-png",
+    "title": "OnePlus 6 (wangshaofan82-png)",
+    "title_zh": "OnePlus 6 (wangshaofan82-png)"
+  },
+  {
     "name": "enuma",
     "title": "Xiaomi Pad 5 Pro 5G (enuma)",
     "title_zh": "小米平板 5 Pro 5G（enuma）"
@@ -205,6 +235,11 @@
     "title_zh": "一加平板 2 Pro（erhai）"
   },
   {
+    "name": "evb10",
+    "title": "Rockchip RK3588 EVB10 V10",
+    "title_zh": "Rockchip RK3588 EVB10 V10"
+  },
+  {
     "name": "fairlady",
     "title": "OnePlus 15T (fairlady)",
     "title_zh": "一加 15T（fairlady）"
@@ -213,6 +248,11 @@
     "name": "fajita",
     "title": "OnePlus 6T (fajita)",
     "title_zh": "一加 6T（fajita）"
+  },
+  {
+    "name": "flashlm",
+    "title": "LG V50 ThinQ (LM-V500, flashlm)",
+    "title_zh": "LG V50 ThinQ (LM-V500, flashlm)"
   },
   {
     "name": "fuxi",
@@ -235,6 +275,11 @@
     "title_zh": "Xiaomi 13 (Kerfand)"
   },
   {
+    "name": "fuxi-kkkpc",
+    "title": "Xiaomi 13 (kkkpc)",
+    "title_zh": "Xiaomi 13 (kkkpc)"
+  },
+  {
     "name": "fuxi-ljhhkx529",
     "title": "Xiaomi 13 (ljhhkx529)",
     "title_zh": "Xiaomi 13 (ljhhkx529)"
@@ -250,14 +295,29 @@
     "title_zh": "Xiaomi 13 (mouse233)"
   },
   {
+    "name": "fuxi-oddlylabs",
+    "title": "Xiaomi 13 (OddlyLabs)",
+    "title_zh": "Xiaomi 13 (OddlyLabs)"
+  },
+  {
     "name": "fuxi-sohytrs",
     "title": "Xiaomi 13 (Sohytrs)",
     "title_zh": "Xiaomi 13 (Sohytrs)"
   },
   {
+    "name": "fuxi-star-mailaz",
+    "title": "Xiaomi 13 (Star-mailaz)",
+    "title_zh": "Xiaomi 13 (Star-mailaz)"
+  },
+  {
     "name": "fuxi-xyvern08371",
     "title": "Xiaomi 13 (SM8550) (Xyvern08371)",
     "title_zh": "Xiaomi 13 (SM8550) (Xyvern08371)"
+  },
+  {
+    "name": "fuxi-yigezhong011-ops",
+    "title": "Xiaomi 13 (yigezhong011-ops)",
+    "title_zh": "Xiaomi 13 (yigezhong011-ops)"
   },
   {
     "name": "gauguin",
@@ -273,6 +333,11 @@
     "name": "gta4l",
     "title": "Samsung Galaxy Tab A7 10.4 (gta4l)",
     "title_zh": "三星 Galaxy Tab A7 10.4（gta4l）"
+  },
+  {
+    "name": "gta4l-gta4lunix",
+    "title": "Samsung Galaxy Tab A7 10.4 (2020) (gta4lunix)",
+    "title_zh": "Samsung Galaxy Tab A7 10.4 (2020) (gta4lunix)"
   },
   {
     "name": "gta4l-ilovemykedi",
@@ -323,6 +388,11 @@
     "name": "houji-kizashi3",
     "title": "Xiaomi 14 houji SM8650 (Kizashi3)",
     "title_zh": "Xiaomi 14 houji SM8650 (Kizashi3)"
+  },
+  {
+    "name": "houji-sakayorilroha",
+    "title": "Xiaomi 14 houji SM8650 (SAKAYORILROHA)",
+    "title_zh": "Xiaomi 14 houji SM8650 (SAKAYORILROHA)"
   },
   {
     "name": "hummer",
@@ -380,6 +450,16 @@
     "title_zh": "Google Pixel 9 Pro XL（komodo）"
   },
   {
+    "name": "lafa",
+    "title": "realme GT8 Pro (lafa) RMX5200: UniXNU bring-up",
+    "title_zh": "realme GT8 Pro (lafa) RMX5200: UniXNU bring-up"
+  },
+  {
+    "name": "lavender",
+    "title": "Xiaomi Redmi Note 7 (eMMC, 4 GB DRAM, 1080x2340 panel)",
+    "title_zh": "Xiaomi Redmi Note 7 (eMMC, 4 GB DRAM, 1080x2340 panel)"
+  },
+  {
     "name": "lemonades",
     "title": "OnePlus 9R (lemonades)",
     "title_zh": "一加 9R（lemonades）"
@@ -405,6 +485,11 @@
     "title_zh": "Microsoft Lumia 950"
   },
   {
+    "name": "lumia950-shrimpapplepro",
+    "title": "Microsoft Lumia 950 — P1 build research (shrimpapplepro)",
+    "title_zh": "Microsoft Lumia 950 — P1 build research (shrimpapplepro)"
+  },
+  {
     "name": "lumia950-twisstedtoast",
     "title": "Microsoft Lumia 950 — P1 build research (TwisstedToast)",
     "title_zh": "Microsoft Lumia 950 — P1 build research (TwisstedToast)"
@@ -413,6 +498,11 @@
     "name": "luming",
     "title": "Xiaomi Civi 5 Pro (luming)",
     "title_zh": "小米 Civi 5 Pro（luming）"
+  },
+  {
+    "name": "luming-infinityex-rsxq",
+    "title": "Xiaomi Civi 5 Pro (SM8735; format-2 bring-up, iPadOS 17.7.11 profile) (infinityEX-RSXQ)",
+    "title_zh": "Xiaomi Civi 5 Pro (SM8735; format-2 bring-up, iPadOS 17.7.11 profile) (infinityEX-RSXQ)"
   },
   {
     "name": "m2381",
@@ -435,6 +525,11 @@
     "title_zh": "Redmi Note 12 Turbo / POCO F5（marble）"
   },
   {
+    "name": "marble-milacy",
+    "title": "Redmi Note 12 Turbo / POCO F5 (marble), Qualcomm SM7475 (Snapdragon 7+ Gen 2) (MiLacy)",
+    "title_zh": "Redmi Note 12 Turbo / POCO F5 (marble), Qualcomm SM7475 (Snapdragon 7+ Gen 2) (MiLacy)"
+  },
+  {
     "name": "merlinx",
     "title": "Xiaomi Redmi Note 9 (merlinx)",
     "title_zh": "Redmi Note 9（merlinx）"
@@ -450,14 +545,34 @@
     "title_zh": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up"
   },
   {
+    "name": "mondrian-mzyxsl",
+    "title": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (mzyxsl)",
+    "title_zh": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (mzyxsl)"
+  },
+  {
     "name": "mondrian-wohusaixing",
     "title": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (wohusaixing)",
     "title_zh": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (wohusaixing)"
   },
   {
+    "name": "mondrian-xtom0706",
+    "title": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (XTOM0706)",
+    "title_zh": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up (XTOM0706)"
+  },
+  {
     "name": "munch",
     "title": "Xiaomi Redmi K40S (munch, 22021211RC)",
     "title_zh": "Xiaomi Redmi K40S (munch, 22021211RC)"
+  },
+  {
+    "name": "munch-erodenine",
+    "title": "Xiaomi Redmi K40S (munch, 22021211RC) (ErodeNine)",
+    "title_zh": "Xiaomi Redmi K40S (munch, 22021211RC) (ErodeNine)"
+  },
+  {
+    "name": "muyu",
+    "title": "Xiaomi Pad 7 Pro",
+    "title_zh": "Xiaomi Pad 7 Pro"
   },
   {
     "name": "myron",
@@ -490,6 +605,11 @@
     "title_zh": "Xiaomi Pad 5 (zzc775)"
   },
   {
+    "name": "nabu-zzweiqing",
+    "title": "Xiaomi Pad 5 (zzweiqing)",
+    "title_zh": "Xiaomi Pad 5 (zzweiqing)"
+  },
+  {
     "name": "nash",
     "title": "Motorola Moto Z2 Force (nash)",
     "title_zh": "摩托罗拉 Moto Z2 Force（nash）"
@@ -498,6 +618,11 @@
     "name": "negroni",
     "title": "OnePlus 10 Pro 5G (negroni)",
     "title_zh": "一加 10 Pro 5G（negroni）"
+  },
+  {
+    "name": "nio",
+    "title": "MOTO Edge S (XT2125-4) / SM8250-AC UniXNU bring-up",
+    "title_zh": "MOTO Edge S (XT2125-4) / SM8250-AC UniXNU bring-up"
   },
   {
     "name": "nuwa",
@@ -515,6 +640,11 @@
     "title_zh": "Xiaomi 13 Pro (pubglite55)"
   },
   {
+    "name": "nuwa-wuuuweiii",
+    "title": "Xiaomi 13 Pro (WuuuWeiii)",
+    "title_zh": "Xiaomi 13 Pro (WuuuWeiii)"
+  },
+  {
     "name": "nx721j",
     "title": "ZTE Nubia Z60 Ultra (nx721j)",
     "title_zh": "中兴努比亚 Z60 Ultra（nx721j）"
@@ -525,14 +655,39 @@
     "title_zh": "努比亚红魔 8 Pro / 8 Pro+（nx729j）"
   },
   {
+    "name": "nx769j",
+    "title": "nubia RedMagic 9 Pro / 9 Pro+ / 9S Pro / 9S Pro+ (NX769J)",
+    "title_zh": "nubia RedMagic 9 Pro / 9 Pro+ / 9S Pro / 9S Pro+ (NX769J)"
+  },
+  {
+    "name": "odin",
+    "title": "Xiaomi Mi MIX 4 (odin, Snapdragon 888+ / SM8350)",
+    "title_zh": "Xiaomi Mi MIX 4 (odin, Snapdragon 888+ / SM8350)"
+  },
+  {
+    "name": "odin3",
+    "title": "AYN Odin 3 (Dragonwing Q8, SM8750), 16 GiB",
+    "title_zh": "AYN Odin 3 (Dragonwing Q8, SM8750), 16 GiB"
+  },
+  {
     "name": "oneplus13t",
     "title": "OnePlus 13T (oneplus13t)",
     "title_zh": "一加 13T（oneplus13t）"
   },
   {
+    "name": "orangepi5",
+    "title": "Orange Pi 5 (Rockchip RK3588S)",
+    "title_zh": "Orange Pi 5 (Rockchip RK3588S)"
+  },
+  {
     "name": "pandora",
     "title": "Xiaomi 17 Pro (pandora)",
     "title_zh": "小米 17 Pro（pandora）"
+  },
+  {
+    "name": "pd2049",
+    "title": "vivo iQOO 7 V2049A early XNU bring-up",
+    "title_zh": "vivo iQOO 7 V2049A early XNU bring-up"
   },
   {
     "name": "pdx203",
@@ -568,6 +723,11 @@
     "name": "picasso",
     "title": "Redmi K30 5G (picasso)",
     "title_zh": "Redmi K30 5G（picasso）"
+  },
+  {
+    "name": "picasso-huydre",
+    "title": "Redmi K30 5G (huydre)",
+    "title_zh": "Redmi K30 5G (huydre)"
   },
   {
     "name": "picasso-minhtritt1996",
@@ -615,9 +775,19 @@
     "title_zh": "Xiaomi Mi MIX 2S (PuszekReksio)"
   },
   {
+    "name": "polaris-sprmd",
+    "title": "Xiaomi Mi MIX 2S (SPRMD)",
+    "title_zh": "Xiaomi Mi MIX 2S (SPRMD)"
+  },
+  {
     "name": "pong",
     "title": "Nothing Phone (2) (pong)",
     "title_zh": "Nothing Phone (2)（pong）"
+  },
+  {
+    "name": "pong-agxmx666",
+    "title": "Nothing Phone (2): UniXNU UEFI bring-up (AGXMX666)",
+    "title_zh": "Nothing Phone (2): UniXNU UEFI bring-up (AGXMX666)"
   },
   {
     "name": "pong-hxzbaka",
@@ -628,6 +798,11 @@
     "name": "pong-y3d4",
     "title": "Nothing Phone (2): UniXNU UEFI bring-up (Y3d4)",
     "title_zh": "Nothing Phone (2): UniXNU UEFI bring-up (Y3d4)"
+  },
+  {
+    "name": "pudding",
+    "title": "Xiaomi 17 (pudding, qcom,canoe, SM8850)",
+    "title_zh": "Xiaomi 17 (pudding, qcom,canoe, SM8850)"
   },
   {
     "name": "q2q",
@@ -648,6 +823,21 @@
     "name": "raphael",
     "title": "Redmi K20 Pro / Mi 9T Pro (raphael)",
     "title_zh": "Redmi K20 Pro / Mi 9T Pro（raphael）"
+  },
+  {
+    "name": "raphael-johnleeeeeee678",
+    "title": "Redmi K20 Pro / Mi 9T Pro (raphael) (JohnLeeeeeee678)",
+    "title_zh": "Redmi K20 Pro / Mi 9T Pro (raphael) (JohnLeeeeeee678)"
+  },
+  {
+    "name": "rmx1971",
+    "title": "Realme 5 Pro",
+    "title_zh": "Realme 5 Pro"
+  },
+  {
+    "name": "rmx3823",
+    "title": "realme GT5 240W (RMX3823), kalama, 24 GiB, 1240x2772 AMOLED",
+    "title_zh": "realme GT5 240W (RMX3823), kalama, 24 GiB, 1240x2772 AMOLED"
   },
   {
     "name": "ruyi",
@@ -675,14 +865,34 @@
     "title_zh": "Xiaomi Pad 6S Pro (16Crow)"
   },
   {
+    "name": "sheng-airalex002",
+    "title": "Xiaomi Pad 6S Pro (airalex002)",
+    "title_zh": "Xiaomi Pad 6S Pro (airalex002)"
+  },
+  {
     "name": "sheng-alghiffaryfa19",
     "title": "Xiaomi Pad 6S Pro (alghiffaryfa19)",
     "title_zh": "Xiaomi Pad 6S Pro (alghiffaryfa19)"
   },
   {
+    "name": "sheng-bai805",
+    "title": "Xiaomi Pad 6S Pro (bai805)",
+    "title_zh": "Xiaomi Pad 6S Pro (bai805)"
+  },
+  {
+    "name": "sheng-chenjin1494",
+    "title": "Xiaomi Pad 6S Pro (chenjin1494)",
+    "title_zh": "Xiaomi Pad 6S Pro (chenjin1494)"
+  },
+  {
     "name": "sheng-fft-infra",
     "title": "Xiaomi Pad 6S Pro (FFT-infra)",
     "title_zh": "Xiaomi Pad 6S Pro (FFT-infra)"
+  },
+  {
+    "name": "sheng-ht94911",
+    "title": "Xiaomi Pad 6S Pro (ht94911)",
+    "title_zh": "Xiaomi Pad 6S Pro (ht94911)"
   },
   {
     "name": "sheng-hxzbaka",
@@ -695,6 +905,21 @@
     "title_zh": "Xiaomi Pad 6S Pro (jn7163)"
   },
   {
+    "name": "sheng-jsongmax",
+    "title": "Xiaomi Pad 6S Pro (jsongmax)",
+    "title_zh": "Xiaomi Pad 6S Pro (jsongmax)"
+  },
+  {
+    "name": "sheng-kkkpc",
+    "title": "Xiaomi Pad 6S Pro (kkkpc)",
+    "title_zh": "Xiaomi Pad 6S Pro (kkkpc)"
+  },
+  {
+    "name": "sheng-ks114514",
+    "title": "Xiaomi Pad 6S Pro (ks114514)",
+    "title_zh": "Xiaomi Pad 6S Pro (ks114514)"
+  },
+  {
     "name": "sheng-liangkam",
     "title": "Xiaomi Pad 6S Pro (LiangKam)",
     "title_zh": "Xiaomi Pad 6S Pro (LiangKam)"
@@ -705,6 +930,11 @@
     "title_zh": "Xiaomi Pad 6S Pro (lilinnan)"
   },
   {
+    "name": "sheng-lithosss",
+    "title": "Xiaomi Pad 6S Pro (Lithosss)",
+    "title_zh": "Xiaomi Pad 6S Pro (Lithosss)"
+  },
+  {
     "name": "sheng-macos",
     "title": "macOS on sheng",
     "title_zh": "sheng 上的 macOS"
@@ -713,6 +943,21 @@
     "name": "sheng-thearchitectengineer",
     "title": "Xiaomi Pad 6S Pro (TheArchitectEngineer)",
     "title_zh": "Xiaomi Pad 6S Pro (TheArchitectEngineer)"
+  },
+  {
+    "name": "sheng-tkings4chan",
+    "title": "Xiaomi Pad 6S Pro (tkings4chan)",
+    "title_zh": "Xiaomi Pad 6S Pro (tkings4chan)"
+  },
+  {
+    "name": "sheng-v1-727",
+    "title": "Xiaomi Pad 6S Pro (v1-727)",
+    "title_zh": "Xiaomi Pad 6S Pro (v1-727)"
+  },
+  {
+    "name": "sheng-yeyingjun-codes",
+    "title": "Xiaomi Pad 6S Pro (yeyingjun-codes)",
+    "title_zh": "Xiaomi Pad 6S Pro (yeyingjun-codes)"
   },
   {
     "name": "sheng-yuyaukong",
@@ -728,6 +973,11 @@
     "name": "sirius",
     "title": "Xiaomi Mi 8 SE (sirius)",
     "title_zh": "小米 8 SE（sirius）"
+  },
+  {
+    "name": "sirius-dddqmmx",
+    "title": "Xiaomi Mi 8 SE (dddqmmx)",
+    "title_zh": "Xiaomi Mi 8 SE (dddqmmx)"
   },
   {
     "name": "sirius-huajifruit",
@@ -780,6 +1030,11 @@
     "title_zh": "联想小新 Pad 2022（tb128fu）"
   },
   {
+    "name": "tb128fu-riceneeder",
+    "title": "Lenovo Xiaoxin Pad 2022 (TB128FU) (Riceneeder)",
+    "title_zh": "Lenovo Xiaoxin Pad 2022 (TB128FU) (Riceneeder)"
+  },
+  {
     "name": "tb365fc",
     "title": "Lenovo Xiaoxin Pad 12.1 (2025), Lenovo TB365FC (board cava_prc_consumer_wifi)",
     "title_zh": "Lenovo Xiaoxin Pad 12.1 (2025), Lenovo TB365FC (board cava_prc_consumer_wifi)"
@@ -808,6 +1063,16 @@
     "name": "uke",
     "title": "Xiaomi Pad 7 / POCO Pad X1 (uke)",
     "title_zh": "小米平板 7 / POCO Pad X1（uke）"
+  },
+  {
+    "name": "uke-iosnjbrepo",
+    "title": "Xiaomi Pad 7 (iOSNJBrepo)",
+    "title_zh": "Xiaomi Pad 7 (iOSNJBrepo)"
+  },
+  {
+    "name": "uke-tonghuaqwq",
+    "title": "Xiaomi Pad 7 (TongHuaQWQ)",
+    "title_zh": "Xiaomi Pad 7 (TongHuaQWQ)"
   },
   {
     "name": "uke-wuhaoran956-cyber",
@@ -845,6 +1110,11 @@
     "title_zh": "unixnu-build"
   },
   {
+    "name": "venus",
+    "title": "Xiaomi Mi 11 M2011K2C: single-CPU platform bring-up",
+    "title_zh": "Xiaomi Mi 11 M2011K2C: single-CPU platform bring-up"
+  },
+  {
     "name": "vermeer",
     "title": "Redmi K70 (vermeer)",
     "title_zh": "Redmi K70（vermeer）"
@@ -865,6 +1135,11 @@
     "title_zh": "Redmi K70 (yyx2025)"
   },
   {
+    "name": "vili",
+    "title": "Xiaomi 11T Pro (vili, 2107113SG), SM8350 / Snapdragon 888",
+    "title_zh": "Xiaomi 11T Pro (vili, 2107113SG), SM8350 / Snapdragon 888"
+  },
+  {
     "name": "wayne",
     "title": "Xiaomi Mi 6X (2018)",
     "title_zh": "Xiaomi Mi 6X (2018)"
@@ -875,9 +1150,19 @@
     "title_zh": "OPPO Find X9（x9）"
   },
   {
+    "name": "yunluo",
+    "title": "Redmi Pad format-2 qualification candidate; boot Mu and cust UniXNU must remain separate",
+    "title_zh": "Redmi Pad format-2 qualification candidate; boot Mu and cust UniXNU must remain separate"
+  },
+  {
     "name": "zeta",
     "title": "Microsoft Surface Duo 2 (zeta)",
     "title_zh": "Microsoft Surface Duo 2（zeta）"
+  },
+  {
+    "name": "zizhan",
+    "title": "Xiaomi MIX Fold 2 (zizhan, SM8475): UniXNU bring-up derived from Pong",
+    "title_zh": "Xiaomi MIX Fold 2 (zizhan, SM8475): UniXNU bring-up derived from Pong"
   },
   {
     "name": "zorn",

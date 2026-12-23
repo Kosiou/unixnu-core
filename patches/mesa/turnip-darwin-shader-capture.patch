@@ -1,4 +1,30 @@
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index 6f7102f..e889234 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -33,6 +33,7 @@
+ #include "tu_darwin_trace.h"
+ #include "tu_dynamic_rendering.h"
+ #include "tu_knl.h"
++#include "tu_pipeline.h"
+ #include "tu_queue.h"
+ #include "tu_rmv.h"
+ 
+@@ -2972,6 +2973,12 @@ darwin_GetDeviceProcAddr(VkDevice _device, const char *name)
+    if (!strcmp(name, "vkNativeAdrenoTraceMetal")) {
+       return (PFN_vkVoidFunction)tu_NativeAdrenoTraceMetal;
+    }
++   if (!strcmp(name, "vkNativeAdrenoShaderCaptureWrite")) {
++      return (PFN_vkVoidFunction)tu_NativeAdrenoShaderCaptureWrite;
++   }
++   if (!strcmp(name, "vkNativeAdrenoShaderCapturePipelineId")) {
++      return (PFN_vkVoidFunction)tu_NativeAdrenoShaderCapturePipelineId;
++   }
+    if (!strcmp(name, "vkNativeAdrenoDeviceHostCoherent") ||
+        !strcmp(name, "vkNativeAdrenoDeviceCacheMaintenance")) {
+       return (PFN_vkVoidFunction)tu_NativeAdrenoDeviceHostCoherent;
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
+index 05de9b1..d73d109 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
 @@ -19,6 +19,7 @@
@@ -86,7 +112,7 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipel
  /* Emit IB that preloads the descriptors that the shader uses */
  
  static void
-@@ -4886,12 +4957,24 @@
+@@ -4886,12 +4957,24 @@ tu_CreateGraphicsPipelines(VkDevice device,
     for (; i < count; i++) {
        VkPipelineCreateFlags2KHR flags =
           vk_graphics_pipeline_create_flags(&pCreateInfos[i]);
@@ -111,7 +137,7 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipel
        if (result != VK_SUCCESS) {
           final_result = result;
           pPipelines[i] = VK_NULL_HANDLE;
-@@ -5099,11 +5182,22 @@
+@@ -5099,11 +5182,22 @@ tu_CreateComputePipelines(VkDevice device,
     for (; i < count; i++) {
        VkPipelineCreateFlags2KHR flags =
           vk_compute_pipeline_create_flags(&pCreateInfos[i]);
@@ -134,11 +160,10 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipel
        if (result != VK_SUCCESS) {
           final_result = result;
           pPipelines[i] = VK_NULL_HANDLE;
-@@ -5292,4 +5386,299 @@
-    }
+@@ -5293,3 +5387,298 @@ tu_GetPipelineExecutableInternalRepresentationsKHR(
  
     return incomplete_text ? VK_INCOMPLETE : vk_outarray_status(&out);
-+}
+ }
 +
 +static bool
 +capture_write_file(const std::string &path, const void *bytes, size_t size)
@@ -170,7 +195,7 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipel
 +   }
 +   unlink(temporary.c_str());
 +   return false;
- }
++}
 +
 +static void
 +capture_status(ShaderCaptureFiles &files)
@@ -435,9 +460,10 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipel
 +      metadata.data(), metadata.size());
 +}
 diff --git a/src/freedreno/vulkan/tu_pipeline.h b/src/freedreno/vulkan/tu_pipeline.h
+index 791a4fc..a4f94f2 100644
 --- a/src/freedreno/vulkan/tu_pipeline.h
 +++ b/src/freedreno/vulkan/tu_pipeline.h
-@@ -180,6 +180,7 @@
+@@ -180,6 +180,7 @@ struct tu_pipeline
  {
     struct vk_object_base base;
     enum tu_pipeline_type type;
@@ -445,44 +471,19 @@ diff --git a/src/freedreno/vulkan/tu_pipeline.h b/src/freedreno/vulkan/tu_pipeli
  
     struct tu_cs cs;
     struct tu_suballoc_bo bo;
-@@ -228,7 +229,16 @@
-    /* tu_pipeline_executable */
+@@ -229,6 +230,15 @@ struct tu_pipeline
     struct util_dynarray executables;
  };
-+
+ 
 +VKAPI_ATTR uint64_t VKAPI_CALL
 +tu_NativeAdrenoShaderCaptureWrite(VkDevice device, const char *name,
 +                                 const void *bytes, size_t size);
 +
 +VKAPI_ATTR uint64_t VKAPI_CALL
 +tu_NativeAdrenoShaderCapturePipelineId(VkDevice device, VkPipeline pipeline);
- 
++
 +const char *tu_NativeAdrenoShaderCapturePrefix(void);
 +
  struct tu_graphics_lib_pipeline {
     struct tu_pipeline base;
  
-diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
---- a/src/freedreno/vulkan/tu_knl_darwin.cc
-+++ b/src/freedreno/vulkan/tu_knl_darwin.cc
-@@ -33,6 +33,7 @@
- #include "tu_darwin_trace.h"
- #include "tu_dynamic_rendering.h"
- #include "tu_knl.h"
-+#include "tu_pipeline.h"
- #include "tu_queue.h"
- #include "tu_rmv.h"
- 
-@@ -2972,6 +2973,12 @@
-    if (!strcmp(name, "vkNativeAdrenoTraceMetal")) {
-       return (PFN_vkVoidFunction)tu_NativeAdrenoTraceMetal;
-    }
-+   if (!strcmp(name, "vkNativeAdrenoShaderCaptureWrite")) {
-+      return (PFN_vkVoidFunction)tu_NativeAdrenoShaderCaptureWrite;
-+   }
-+   if (!strcmp(name, "vkNativeAdrenoShaderCapturePipelineId")) {
-+      return (PFN_vkVoidFunction)tu_NativeAdrenoShaderCapturePipelineId;
-+   }
-    if (!strcmp(name, "vkNativeAdrenoDeviceHostCoherent") ||
-        !strcmp(name, "vkNativeAdrenoDeviceCacheMaintenance")) {
-       return (PFN_vkVoidFunction)tu_NativeAdrenoDeviceHostCoherent;

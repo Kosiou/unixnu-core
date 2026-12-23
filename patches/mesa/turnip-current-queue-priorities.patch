@@ -1,0 +1,49 @@
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index 0551a29..dea7d3d 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -266,13 +266,18 @@ dw_call(struct tu_device *dev, uint32_t method, const void *in, size_t in_size,
+    return dw_call(darwin_connection_for(dev), method, in, in_size, out, out_size);
+ }
+ 
+-/* The frontend raises the priority of every device connection owned by this
+- * process. The device-list mutex keeps connections alive through each call. */
++/* The frontend publishes the current priority of its live queues to every
++ * device connection. The device-list mutex keeps connections alive through
++ * each call, including calls that release a queue's earlier priority boost. */
+ extern "C" __attribute__((visibility("default"))) bool tu_darwin_set_priority(uint32_t foreground, uint32_t background);
+ extern "C" __attribute__((visibility("default"))) bool
+ tu_darwin_set_priority(uint32_t foreground, uint32_t background)
+ {
+-   static const uint8_t urgency[6] = {3, 2, 1, 0, 4, 5};
++   if ((foreground != UINT32_MAX && (foreground > 5 || foreground == 3)) ||
++       (background != UINT32_MAX && background > 5)) {
++      return false;
++   }
++
+    pthread_mutex_lock(&profile_device_lock);
+    if (!darwin_process_priority_known) {
+       pthread_mutex_unlock(&profile_device_lock);
+@@ -280,18 +285,20 @@ tu_darwin_set_priority(uint32_t foreground, uint32_t background)
+    }
+ 
+    NativeAdrenoAbiPriority priority = darwin_process_priority;
+-   if (foreground <= 5 && urgency[foreground] >= urgency[priority.foreground]) {
++   if (foreground != UINT32_MAX) {
+       priority.foreground = foreground;
+    }
+-   if (background <= 5 && urgency[background] >= urgency[priority.background]) {
++   if (background != UINT32_MAX) {
+       priority.background = background;
+    }
+ 
+    bool accepted = true;
+    for (struct darwin_retire_state *retire = darwin_stats_devices;
+         retire; retire = retire->stats_next) {
++      pthread_mutex_lock(&retire->connection.lock);
+       accepted &= dw_call(&retire->connection, NativeAdrenoMethodSetPriority,
+                            &priority, sizeof(priority), NULL, 0) == KERN_SUCCESS;
++      pthread_mutex_unlock(&retire->connection.lock);
+    }
+    if (accepted) {
+       darwin_process_priority = priority;

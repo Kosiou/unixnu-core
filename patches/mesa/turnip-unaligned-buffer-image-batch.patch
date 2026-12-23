@@ -1,10 +1,11 @@
+diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
+index 03378b2..0fe4b43 100644
 --- a/src/freedreno/vulkan/tu_clear_blit.cc
 +++ b/src/freedreno/vulkan/tu_clear_blit.cc
-@@ -2786,13 +2786,121 @@
-    if (height)
+@@ -2787,12 +2787,120 @@ copy_compressed(VkFormat format,
        *height = DIV_ROUND_UP(*height, block_height);
  }
-+
+ 
 +/* tu_buffer_image_copy_stats counts the commands and texels recorded for one
 + * Vulkan buffer-to-image copy, including all of its regions and layers. */
 +struct tu_buffer_image_copy_stats {
@@ -13,8 +14,8 @@
 +   uint64_t commands;       /* CP_BLIT and RECTLIST draw packets. */
 +   uint64_t batched_draws;  /* RECTLIST packets using the multi-blit shader. */
 +};
- 
- template <chip CHIP>
++
++template <chip CHIP>
 +static bool
 +tu_copy_buffer_to_image_batched(struct tu_cmd_buffer *cmd,
 +                                const struct fdl6_view *dst,
@@ -112,7 +113,7 @@
 +   return true;
 +}
 +
-+template <chip CHIP>
+ template <chip CHIP>
  static void
  tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
                          struct tu_buffer *src_buffer,
@@ -123,7 +124,7 @@
  {
     struct tu_cs *cs = &cmd->cs;
     uint32_t layers = MAX2(info->imageExtent.depth,
-@@ -2828,17 +2936,28 @@
+@@ -2828,17 +2936,28 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
  
     uint32_t block_size = util_format_get_blocksize(src_format);
     uint32_t pitch = src_width * block_size;
@@ -157,7 +158,7 @@
     for (uint32_t i = 0; i < layers; i++) {
        ops->dst(cs, &dst, i, src_format);
  
-@@ -2862,6 +2981,7 @@
+@@ -2862,6 +2981,7 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
              ops->coords(cmd, cs, (VkOffset2D) {offset.x, offset.y + y},  (VkOffset2D) {x},
                          (VkExtent2D) {clamped_width, 1});
              ops->run(cmd, cs);
@@ -165,7 +166,7 @@
  
              if (excess_width) {
                 uint64_t src_va_overflow =
-@@ -2874,6 +2994,7 @@
+@@ -2874,6 +2994,7 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
                    (VkOffset2D) { offset.x + clamped_width, offset.y + y },
                    (VkOffset2D) { 0 }, (VkExtent2D) { excess_width, 1 });
                 ops->run(cmd, cs);
@@ -173,7 +174,7 @@
              }
              src_va += pitch;
           }
-@@ -2894,6 +3015,7 @@
+@@ -2894,6 +3015,7 @@ tu_copy_buffer_to_image(struct tu_cmd_buffer *cmd,
           }
           coords(ops, cmd, cs, offset, (VkOffset3D) {}, extent);
           ops->run(cmd, cs);
@@ -181,7 +182,7 @@
        }
     }
  
-@@ -2926,15 +3048,18 @@
+@@ -2926,15 +3048,18 @@ tu_CmdCopyBufferToImage2(VkCommandBuffer commandBuffer,
     trace_start_copy_buffer_to_image(&cmd->trace, &cmd->cs, cmd, dst_image->vk.format,
                                     source_buffer, destination_image, copy_operation_id);
  
@@ -203,24 +204,11 @@
  }
  TU_GENX(tu_CmdCopyBufferToImage2);
  
---- a/src/freedreno/vulkan/tu_tracepoints.py
-+++ b/src/freedreno/vulkan/tu_tracepoints.py
-@@ -232,7 +232,11 @@
-     args=[Arg(type='enum VkFormat', var='format', c_format='%s', to_prim_type='vk_format_description({})->short_name'),
-           Arg(type='uint64_t', var='source_buffer', c_format='%" PRIu64 "'),
-           Arg(type='uint64_t', var='destination_image', c_format='%" PRIu64 "'),
--          Arg(type='uint64_t', var='copy_operation_id', c_format='%" PRIu64 "')])
-+          Arg(type='uint64_t', var='copy_operation_id', c_format='%" PRIu64 "')],
-+    end_args=[Arg(type='uint64_t', var='bytes', c_format='%" PRIu64 "'),
-+              Arg(type='uint64_t', var='rows', c_format='%" PRIu64 "'),
-+              Arg(type='uint64_t', var='commands', c_format='%" PRIu64 "'),
-+              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "')])
- 
- begin_end_tp('copy_image_to_buffer',
-     toggle_name='clear_blit',
+diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_darwin_trace.cc
+index 512f0d8..ee097c1 100644
 --- a/src/freedreno/vulkan/tu_darwin_trace.cc
 +++ b/src/freedreno/vulkan/tu_darwin_trace.cc
-@@ -314,6 +314,13 @@
+@@ -314,6 +314,13 @@ trace_consume(struct u_trace_context *context, uint32_t generation, uint64_t tim
        trace_argument(&event, NativeAdrenoTraceArgSourceBuffer, data->source_buffer);
        trace_argument(&event, NativeAdrenoTraceArgDestinationImage, data->destination_image);
        trace_argument(&event, NativeAdrenoTraceArgCopyOperation, data->copy_operation_id);
@@ -234,3 +222,20 @@
     } else if (begin && !strcmp(stage, "copy_image_to_buffer")) {
        const struct trace_start_copy_image_to_buffer *data =
           (const struct trace_start_copy_image_to_buffer *)payload;
+diff --git a/src/freedreno/vulkan/tu_tracepoints.py b/src/freedreno/vulkan/tu_tracepoints.py
+index 7d2a801..af7cb46 100644
+--- a/src/freedreno/vulkan/tu_tracepoints.py
++++ b/src/freedreno/vulkan/tu_tracepoints.py
+@@ -232,7 +232,11 @@ begin_end_tp('copy_buffer_to_image',
+     args=[Arg(type='enum VkFormat', var='format', c_format='%s', to_prim_type='vk_format_description({})->short_name'),
+           Arg(type='uint64_t', var='source_buffer', c_format='%" PRIu64 "'),
+           Arg(type='uint64_t', var='destination_image', c_format='%" PRIu64 "'),
+-          Arg(type='uint64_t', var='copy_operation_id', c_format='%" PRIu64 "')])
++          Arg(type='uint64_t', var='copy_operation_id', c_format='%" PRIu64 "')],
++    end_args=[Arg(type='uint64_t', var='bytes', c_format='%" PRIu64 "'),
++              Arg(type='uint64_t', var='rows', c_format='%" PRIu64 "'),
++              Arg(type='uint64_t', var='commands', c_format='%" PRIu64 "'),
++              Arg(type='uint64_t', var='batched_draws', c_format='%" PRIu64 "')])
+ 
+ begin_end_tp('copy_image_to_buffer',
+     toggle_name='clear_blit',

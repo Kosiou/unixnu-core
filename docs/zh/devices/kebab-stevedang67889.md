@@ -4,9 +4,9 @@
 
 <div v-pre>
 
-OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs the whole of kernel\_bootstrap, starts the scheduler and its first thread, and with PE\_init\_iokit, initialize\_screen, kperf\_init\_early, ml\_wait\_max\_cpus and platform\_stall\_panic\_or\_spin skipped it stops after PE\_init\_iokit and before bsd\_init. A 32-checkpoint flag log is implemented, but the DRAM flag page does not survive the reset; the pram mailbox is the next measurement.
+OnePlus 8T \(KB2000\). Firmware, menu, payload volume and DarwinBoot work. The old-fw CI kernel builds through a temporary mirror because Actions on the fork are disabled. The active interrupt path is now GFander's source-level GICv3 design: HAS\_GIC\_V3 in the board header, Group-1 setup in pe\_fiq.c and the Group-1 dispatch in sleh\_irq \(patches/xnu/10063-kebab-gic-vtimer.patch\); CI builds succeed. The source-GIC hardware images currently show only colour bars and no text, so the console/panic transport is unresolved. The BSD kebab\_ufs driver is linked \(kebab\_ufs\_rootdev\) with the /kebab-ufs ADT node and rd=ufsroot0 ufsroot=userdata rootrw=0; a binary-GIC ufsprobe2 image that marks IOFindBSDRoot -&gt; kebab\_ufs\_rootdev is built but not flashed. UFS root is not confirmed yet.
 
-源记录: [porting.toml](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/porting.toml), `5ba9d471c59a893ef40868190d73d88edb1af453`.
+源记录: [porting.toml](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/porting.toml), `a49e6bb0d15b50779f8cd28599158378c4cb70ff`.
 
 本页按设备记录自动生成。
 
@@ -16,7 +16,7 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 | [固件与启动](#firmware) | `device-verified` |
 | [CPU 与中断](#cpu) | `implemented` |
 | [内存与 DMA](#memory) | `implemented` |
-| [存储与根卷](#storage) | `planned` |
+| [存储与根卷](#storage) | `implemented` |
 | [显示](#display) | `device-verified` |
 | [输入](#input) | `device-verified` |
 | [GPU](#gpu) | `planned` |
@@ -34,13 +34,13 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 硬件与依赖
 
-- UniXNU format 2 device repository
+- UniXNU format 1 device repository \(old-fw branch\)
 - UniXNU-sm8250-common SoC feed pinned in feeds.toml
 - iPad7,1 17.7.11 21H461 donor IPSW
 
 ### 配置
 
-- board.toml schema\_version = 2
+- board.toml schema\_version = 1 \(old-fw branch\)
 - components include ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink and DarwinBoot
 - kernel.prelink slide -0x1000000 against kernelcache f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7
 - kernel archives add build-arm-driver.py ArmDTPlatform and ArmCpu
@@ -58,7 +58,9 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 - Two inputs are not in any repository and must be captured per handset: the live device tree from /sys/firmware/fdt and the kernel built on a macOS runner. proprietary-files.txt names both with their hashes and consumers.
 - Every change to a file an area owns has to update that area findings or evidence in the same commit; the catalog workflow fails otherwise and names the path.
 - The device summary is what the generated page shows first, so it has to name the current stage rather than the first blocker found.
-- The README status table names the current PE\_init\_iokit to bsd\_init gap and links the 32-checkpoint capture in docs/log-capture.md.
+- The README status table names the 2026-11-01 early stop \(btlog warning, no periodic timer\) and links docs/bring-up.md.
+- The shared ADT generator gained platform\_node\(\) for nested \[adt.\*\] nodes and reads unixnu,cluster-type \(E or P\) from a cpu node, so kebab's 1+3+4 clusters can be described without a device-side patch.
+- The ADT generator emits a plain phandle property, while IOKit registers and looks up AAPL,phandle. Until the generator maps one to the other, no device tree node is reachable by phandle inside XNU.
 
 ### 完成条件
 
@@ -74,8 +76,8 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `source`: [Format 2 board description with the SM8250 SoC feed and the five components above.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/board.toml)
-- `source`: [Thirteen areas with measured facts; python3 scripts/porting-record.py check --device ../UniXNU-kebab passes.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/porting.toml)
+- `source`: [Format 2 board description with the SM8250 SoC feed and the five components above.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/board.toml)
+- `source`: [Thirteen areas with measured facts; python3 scripts/porting-record.py check --device ../UniXNU-kebab passes.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/porting.toml)
 
 ## 固件与启动 {#firmware}
 
@@ -126,7 +128,7 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [UniXNU menu on the KB2000 panel listing the payload entry, keys working, full firmware and DarwinBoot log readable.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [UniXNU menu on the KB2000 panel listing the payload entry, keys working, full firmware and DarwinBoot log readable.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>fastboot flash boot_a out/darwin-boot.img; fastboot reboot</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
 
 ## CPU 与中断 {#cpu}
@@ -165,6 +167,8 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 - A call-site stub can save x0-x8 and LR, call ml\_phys\_write\_byte, restore and tail-call the original callee, so arguments and return address are unchanged.
 - The 32 calls between PE\_init\_iokit and the first bsd\_init locks name the gap: the last set byte is the call entered, and the next unset byte is the callee that did not return.
 - The 4 GiB window loads the kernel at physical 0x20007C000 \(base A, measured by a temporary DarwinBoot colour band\). A one-stub BSS write at 0x7B281B0, dc cvac and PSCI reset reboots, but the next reader still sees no prefix, so normal DRAM does not carry the flag across the reset; pram 0x17F00FE0 is the persistent page.
+- The 2026-10-29 checkpoints reach IOLibInit, OSlibkernInit, IOMachPortInitialize, the OSSymbol interners, OSSet::withObjects, interruptAccountingInit and the IOPlatformExpertDevice allocation on the boot CPU.
+- cpus=1, and ret patches on ml\_wait\_max\_cpus, kperf\_init\_early and platform\_stall\_panic\_or\_spin, do not move the PE\_init\_iokit stall.
 
 ### 完成条件
 
@@ -180,9 +184,9 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [Reboot six seconds after the stage bars with the probe after the MMU enable; no reboot with the probe after \_machine\_conf, so the kernel reached \_machine\_startup and stopped inside it.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [Reboot six seconds after the stage bars with the probe after the MMU enable; no reboot with the probe after \_machine\_conf, so the kernel reached \_machine\_startup and stopped inside it.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>flash the reset-probe image and observe the panel</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
-- `source`: [Resolves 32 call sites, verifies every original bl, places 80-byte stubs in \_\_TEXT\_EXEC padding and checks each branch.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/scripts/patch-xnu-log-probe.py)
+- `source`: [Resolves 32 call sites, verifies every original bl, places 80-byte stubs in \_\_TEXT\_EXEC padding and checks each branch.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/scripts/patch-xnu-log-probe.py)
 
 ## 内存与 DMA {#memory}
 
@@ -212,6 +216,8 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 - The physical aperture starts at gPhysBase and maps upward, so the 0xB9000000 ring has no phystokv mapping. ml\_phys\_write\_data falls back to the uncached CPU copy window for this unmanaged page, which is how the stage-1 stub writes it.
 - The 4 GiB test window put the kernel physical base at 0x20007C000, measured by a temporary DarwinBoot colour band; the 3 GiB build's 0xC007C000 is not the current local base.
 - Normal DRAM does not carry the checkpoint flags across the reset: the 0xB9000010 ring, 0xC0001000/0x200001000 and a real \_\_DATA BSS page all lose the byte after a reboot. The pram page at 0x17F00FE0 is the reset-persistent page; UEFI must map it before it can read the flags.
+- The ADT handed to the kernel is 13980 bytes with 21 nodes, 122 properties and maximum depth two, so a tree that small cannot make a walk loop; a stall inside IODeviceTreeAlloc would be a lock or a fault.
+- SecureDTIsLockedDown\(\) is false because the ADT sits physically after the kernel, so arm\_vm\_prot\_init does not treat it as EXTRADATA; the tree stays mapped through the boot\_args window up to topOfKernelData.
 
 ### 完成条件
 
@@ -227,47 +233,56 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [DarwinBoot reports the kernel at physical 0xC007C000 inside the 3 GiB window, and the kernel reaches the MMU enable.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [DarwinBoot reports the kernel at physical 0xC007C000 inside the 3 GiB window, and the kernel reaches the MMU enable.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>flash the entry-probe image and read the DarwinBoot physical base line</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
 
 ## 存储与根卷 {#storage}
 
-`planned`
+`implemented`
 
 ### 硬件与依赖
 
-- UFS host 0x1D84000
-- userdata first\_lba 4748320, last\_lba 61748338 at 4096-byte blocks
+- UFS host controller 0x1D84000
+- root /kebab-ufs ADT node reg &lt;0x01d84000 0x30000&gt;
+- userdata GPT partition on LUN 0
 
 ### 配置
 
-- UFSDxe removed from the firmware because the vendor driver asserts; ConfigurationMapLib sets EnableUfsIOC = 1, which removes the assert but still yields no block device
+- BSD bdevsw driver bsd/dev/kebab\_ufs.c added through bsd/conf/files; no IOKit IOBlockStorageDevice or VerifiedRoot
+- boot args rd=ufsroot0 ufsroot=userdata rootrw=0
+- read-only unless ufsrw=1
+- polled UFSHCI legacy transfer list, one physically contiguous DMA allocation, 512-byte BSD sectors over 4 KiB device blocks
 
 ### 操作步骤
 
-- Not started; the kernel has no storage driver yet
+- Apply patches/xnu/kebab-ufs-10063.patch and add /kebab-ufs with reg &lt;0x01d84000 0x30000&gt; to the ADT
+- Build payload/firmware and flash boot\_a
+- Read the KEBAB UFS and BSD root colour markers in the framebuffer logger
 
 ### 开发经验
 
-- The vendor UEFI UFS driver asserts in UFS.c and must stay out of the firmware image.
-- With no block device, the firmware cannot expose the root volume and the kernel cannot mount anything.
-- DXE.inc includes ScmDxeLA and SdccDxe, comments out UFSDxe and TzDxeLA. The phone has no SD slot, so SDCC does not replace UFS; the missing UFS block device is still what blocks userdata/root.
+- The BSD UFS driver compiles and links; kebab\_ufs\_rootdev is present in the kernel image and the ADT carries the absolute controller window.
+- GFander's source-level GICv3 path \(HAS\_GIC\_V3, pe\_fiq Group-1 setup, sleh\_irq Group-1 dispatch\) is ported as patches/xnu/10063-kebab-gic-vtimer.patch and builds in CI.
+- The source-GIC hardware images srcgic5/srcgic6 show only cyan/blue/magenta bars and no text; the standalone framebuffer logger maps PE\_state.video and hooks \_kprintf, so this is a console/panic transport gap, not the old binary-stub scratch dependency.
+- The binary-GIC ufsprobe2 image marks the IOFindBSDRoot -&gt; kebab\_ufs\_rootdev call with a green band; it is built but not flashed, so no hardware UFS result exists yet.
 
 ### 完成条件
 
-- The root volume mounts read-only from the OS window and Data is persistent.
+- IOFindBSDRoot selects ufsroot0 and the root APFS volume mounts read-only from the userdata partition.
 
 ### 当前范围
 
-- No storage driver in firmware or kernel; userdata geometry is recorded but unverified against this handset.
+- No UFS hardware result yet; the UFS host, PHY, clocks and IOMMU state are owned by the firmware and no UART is attached.
 
 ### 下一步
 
-- Decide between a native UFS driver and a RAM root image for the first userspace milestone.
+- Get a console \(UART or a direct marker\) on the source-GIC kernel; then flash ufsprobe2 to confirm IOFindBSDRoot -&gt; kebab\_ufs\_rootdev, and retest rd=ufsroot0.
 
 ### 证据
 
-按下一步操作收集证据。
+- `source`: [Adds bsd/dev/kebab\_ufs.c, the bsd/conf/files entry and the rd=ufsroot0 hook in IOFindBSDRoot.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/patches/xnu/kebab-ufs-10063.patch)
+- `device`: [Early kernel log appears, but the last line is the btlog vm-tag warning and no bsd\_init/IOFindBSDRoot/KEBAB UFS marker appears.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
+  Command: <code>flash the old-fw kernel with GIC/FB/bring-up and rd=ufsroot0</code>. Revision: `fab2f0f31aa13fa3a86579611c5df8b5e93c174a`.
 
 ## 显示 {#display}
 
@@ -293,6 +308,8 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 - The stride used while drawing a glyph row must remain \(FB\_WIDTH - FONT\_WIDTH \* FontScale\) \* FB\_BPP; using a full scanline there shears every glyph.
 - The framebuffer is a DSC command-mode panel; the firmware console renders correctly with the inherited GOP.
+- PE\_create\_console blocks in ml\_io\_map\_wcomb while it maps the framebuffer, so the bring-up kernel replaces it with a ret; vcattach and vc\_progress\_initialize block on the same mapping and are patched the same way.
+- initialize\_screen is the next call after PE\_init\_iokit in kernel\_bootstrap\_thread; it reaches the same framebuffer mapping that blocks PE\_create\_console, so it is the next checkpoint.
 
 ### 完成条件
 
@@ -308,7 +325,7 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [Menu, firmware log and DarwinBoot log render at 1080x2400 with correct geometry.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [Menu, firmware log and DarwinBoot log render at 1080x2400 with correct geometry.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>boot the firmware and read the panel</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
 
 ## 输入 {#input}
@@ -346,7 +363,7 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [Menu selection and confirmation work with the physical keys.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [Menu selection and confirmation work with the physical keys.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>boot the firmware and press volume and power</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
 
 ## GPU {#gpu}
@@ -514,7 +531,8 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 操作步骤
 
-- ./unixnu build payload, then wrap the FAT image in an MBR container, point the FDF FILE region at it, rebuild the firmware and run ./unixnu bootimg
+- ./unixnu build payload, then run scripts/pack-payload-mbr.py on the FAT image, point the FDF FILE region at the wrapped image, rebuild the firmware and run ./unixnu bootimg
+- ./unixnu bootimg --uefi &lt;Mu-Silicium&gt; --dtb desktop-kebab.dtb --ramdisk none verifies the gzip payload, firmware volume and appended DTB before flashing
 
 ### 开发经验
 
@@ -522,6 +540,13 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 - unixnu bootimg needs the patched mkbootimg call that passes the DTB for header version 2.
 - The payload builder now injects the device tree nodes XNU looks up by property, and scripts/patch-func-ret.py replaces a single kernel function with a ret when one call has to be skipped without a kernel rebuild.
 - The exported firmware patch keeps every edited firmware file, including the two kebab drivers and the BootShim, so the tree can be rebuilt from the patch alone.
+- The bring-up kernel is reproducible: the CI Mach-O with a ret in \_PE\_create\_console, \_vcattach, \_vc\_progress\_initialize and \_PE\_get\_default is sha256 db666dcf2b930fac1ed5da95accf2a4ed5f9e6c780ab7445284bbcbeedcc7d96, and the entry probe refuses to apply unless that base is un-probed.
+- The payload FAT volume has to be wrapped in an MBR disk before it becomes the FDF FILE region: a type 0x0c partition at LBA 2048 plus a 1 MiB pad, written by scripts/pack-payload-mbr.py.
+- The working boot image DTB is desktop-kebab.dtb \(sha256 8ba6ed34b8396102eac4d95769c56317aece50cf95b69cd3d98aa8353b27f293\); the 11 MiB raw live dump carries trailing data past the FDT totalsize and fails the bootimg check.
+- The bring-up kernel grew to six ret patches on 2026-10-30: PE\_create\_console, vcattach, vc\_progress\_initialize, PE\_get\_default, initialize\_screen and kperf\_init\_early \(sha256 9531eef048f30eba31d159194260e19044fec25b9cd605cbbb2c82ca997d1461\).
+- The 2026-10-30 evening bring-up kernel grew to eight ret patches: the six above plus vm\_commpage\_init and vm\_commpage\_text\_init \(sha256 63ac20f91988a04f96396408f1d0b1248784d805a5c2e0eee3632082cbef49f4\), used to bisect past the commpage stall.
+- The 2026-10-31 bring-up kernel is kernel-bsd9: sixteen patches on top of the source build - ret for PE\_create\_console, vcattach, vc\_progress\_initialize, PE\_get\_default, initialize\_screen, kperf\_init\_early, vm\_commpage\_init, vm\_commpage\_text\_init, OSKextLog, OSKextRemoveKextBootstrap, machine\_lockdown, kernel\_list\_tests, kernel\_do\_post and PE\_lockdown\_iokit, mov x0,\#0 over the OSKext::copyKexts call in loadSecurityExtensions, and a nop over the ml\_set\_interrupts\_enabled\(1\) call in kernel\_bootstrap\_thread.
+- The 2026-10-31 evening bring-up kernel is kernel-bsd11: kernel-bsd9 plus a ret for vm\_set\_restrictions and a mov x0,\#0; ret for kernel\_do\_post, whose return value kernel\_bootstrap\_thread checks with cbnz before the Assert path at 0xfffffff007984414.
 
 ### 完成条件
 
@@ -537,8 +562,9 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 证据
 
-- `device`: [The image boots to the menu, the payload volume mounts and the kernel entry bar appears after the DarwinBoot hand-off.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [The image boots to the menu, the payload volume mounts and the kernel entry bar appears after the DarwinBoot hand-off.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>fastboot flash boot_a out/probe-final-boot.img; fastboot reboot</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
+- `source`: [MBR wrapper for the payload FAT volume: status 0, type 0x0c partition at LBA 2048, 1 MiB pad.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/scripts/pack-payload-mbr.py)
 
 ## 诊断 {#diagnostics}
 
@@ -569,6 +595,39 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 - A checkpoint ring at 0xB9000000 and a BSS probe were tried. A one-stub BSS write + dc cvac + PSCI reset reboots, but the next reader still reads no prefix, so normal DRAM does not carry the flag across the reset; the 0xB9000010, 0xC0001000 and 0x200001000 probes behaved the same way.
 - pram 0x17F00FE0 is the panic-log page that survives the reset. UEFI leaves it unmapped; a reader that adds it to the GCD and sets it uncached with gDS-&gt;AddMemorySpace and gDS-&gt;SetMemorySpaceAttributes was built, together with a one-stub ml\_phys\_write\_byte\(0x17F00FE0,1\) + reset image \(out/prammap-boot.img\).
 - Do not clear the flag page from the firmware: pram may be read-only to UEFI and the kernel clears its own BSS. The prefix check must accept only the value 1, not any non-zero byte.
+- debug=0x144 enables a branch that calls SecureDTLookupEntry on /chosen/iBoot and stalls before any IOKit code, so debug stays out of kernel\_args.
+- The 2026-10-29 chain uses entry\_probe\_reset\_after and entry\_probe\_reset\_in on \_InitIOKit and IOPlatformExpertDevice::init: the patched bl performs the call, waits six seconds of the 19.2 MHz counter and issues PSCI SYSTEM\_RESET, so one flash answers exactly one question.
+- 2026-10-30 bisection of IODeviceTreeAlloc: the checkpoint after IODeviceTreeAlloc did not fire, the one after the first child MakeReferenceTable fired, getRegistryRoot fired and IORegistryIterator::iterateOver fired, which left the interrupt-mapping loop as the stall.
+- The device tree carried interrupts and interrupt-parent on the gic node. IODTFindInterruptParent resolves the phandle through gIODTPHandles, which AddPHandle fills only from AAPL,phandle; the ADT has none, so the parent was NULL and IODTGetICellCounts\(NULL\) dereferenced it. A CPU exception screen after repeated resets is the bootloader crash dump for that fault.
+- Removing the gic interrupts property from dts/kebab.dts clears IODeviceTreeAlloc, InitIOKit and ConfigureIOKit; the kernel now reaches initialize\_screen in kernel\_bootstrap\_thread.
+- kernel\_bootstrap\_thread calls PE\_init\_iokit, then initialize\_screen, vm\_commpage\_init, mac\_policy\_initmach, OSKextRemoveKextBootstrap, machine\_lockdown, kernel\_do\_post, PE\_lockdown\_iokit, vm\_set\_restrictions and kperf\_init\_early before bsd\_init.
+- 2026-10-30, after the gic fix: the checkpoint after PE\_init\_iokit fired, and the one after ConfigureIOKit fired too, so InitIOKit and ConfigureIOKit both return.
+- kernel\_bootstrap\_thread runs kernel\_startup\_initialize\_upto\(16\) \(THREAD\_CALL\) right after PE\_init\_iokit; that checkpoint fires. The next checkpoints - after initialize\_screen, mac\_policy\_initmach and vm\_commpage\_text\_init - do not, so the stall is in vm\_commpage\_init.
+- vm\_commpage\_init calls commpage\_populate, whose first call is pmap\_create\_commpages; it is the current bisection target.
+- vm\_commpage\_init calls commpage\_populate, whose first call is pmap\_create\_commpages. The checkpoint after pmap\_create\_commpages did not fire, and inside it the one after the second pmap\_enter\_options\_addr did not either, so the commpage pmap creation stops in its first half \(page allocation, pmap\_create\_options, ASID or the first enter\).
+- Replacing vm\_commpage\_init and vm\_commpage\_text\_init with ret lets the boot continue; the next checkpoint after OSKextRemoveKextBootstrap still fails, so the stall moves into mac\_policy\_initmach, vnguard\_policy\_init, dtrace\_early\_init, sdt\_early\_init or OSKextRemoveKextBootstrap.
+- The stall after the commpage is mac\_policy\_initmach: the checkpoints after vnguard\_policy\_init and dtrace\_early\_init never fire and the one after mac\_policy\_initmach does not either.
+- mac\_policy\_initmach calls load\_security\_extensions\_function, which the libsa KLDBootstrap static constructor points at bootstrapLoadSecurityExtensions. That walks com.apple.\* kexts and calls OSKext::loadKextWithIdentifier for every kAppleSecurityExtension kext, so the boot is now inside prelinked kext loading \(AMFI and friends\) before PE\_lockdown\_iokit.
+- Inside KLDBootstrap::loadSecurityExtensions the checkpoint after OSKext::copyKexts already fails, and the one after the first OSKext::loadKextWithIdentifier fails too, so the boot stops in OSKext::copyKexts itself.
+- OSKext::copyKexts takes sKextLock with IORecursiveLockLock and then copies sKextsByID with copyCollection. Nothing else in this path runs, so either the lock is held by another thread \(deadlock\) or the kext registry is not usable at this point.
+- The sKextLock acquisition inside OSKext::copyKexts returns, so the lock is fine and the stall is sKextsByID-&gt;copyCollection\(\).
+- OSKext::initialize creates both sKextLock and sKextsByID and asserts them, and \_\_PRELINK\_INFO lists 38 bundle identifiers, so a valid registry of that size should copy instantly; the copy is most likely faulting on a corrupt entry recorded by readStartupExtensions rather than looping.
+- Correction, 2026-10-31: OSKext::copyKexts has three callers - KLDBootstrap::loadSecurityExtensions, KLDBootstrap::loadKernelExternalComponents \(which runs inside InitIOKit\) and IOCatalogue::resetAndAddDrivers. The 2026-10-30 checkpoint inside copyKexts therefore fired during InitIOKit, not at mac\_policy\_initmach, and patching the whole function broke InitIOKit so every later checkpoint failed.
+- With only the copyKexts call inside loadSecurityExtensions neutralised, the checkpoint after OSKextLog at the top of that function still does not fire, so the stop is at that log call or the jump into the bootstrap segment rather than in the kext registry copy.
+- 2026-10-31 chain with kernel-bsd9: startup step 16, initialize\_screen, vm\_commpage\_init, vm\_commpage\_text\_init, mac\_policy\_initmach, vnguard\_policy\_init, dtrace\_early\_init, sdt\_early\_init, mbuf\_tag\_init all return; machine\_lockdown, kernel\_do\_post and PE\_lockdown\_iokit only return because they are patched out.
+- The stop after that is vm\_set\_restrictions, whose argument is machine\_info.max\_cpus and whose body starts with assert\(num\_cpus &gt; 0\); machine\_conf derives the value from the topology max\_cpu\_id, so a zero there panics before kperf\_init\_early and bsd\_init.
+- Checkpoints at or after ml\_set\_interrupts\_enabled\(1\) never fire unless that call is nop'd, which is why the earlier bisection reported contradictory results: with IRQs unmasked the checkpoint cave cannot complete its wait either.
+- With kernel-bsd11 the checkpoint after kperf\_init\_early fires: the whole kernel\_bootstrap\_thread completes and bsd\_init is entered. The checkpoint after bsd\_init does not fire, so bsd\_init itself now holds the boot.
+- A plain ret on kernel\_do\_post sent the boot to the Assert path at 0xfffffff007984414 because cbnz w0 tested a garbage return value; returning zero fixes it.
+- Inside bsd\_init the boot stops in throttle\_init: the checkpoints after throttle\_init and after its first thread\_call\_allocate never fire, while the earlier bsd\_init calls \(platform\_stall\_panic\_or\_spin, whose stall value is disabled\) do not stall.
+- throttle\_init first calls throttle\_init\_throttle\_window, which reads three kern.io\_throttle\_window\_tier\* defaults through PE\_get\_default. Restoring the real PE\_get\_default and replacing it with a clean mov x0,\#0; ret both leave the stop unchanged, so the PE\_get\_default bring-up patch is not what blocks it; the remaining suspects inside throttle\_init are its PE\_parse\_boot\_argn calls and the lck\_mtx\_init of each throttle lock.
+- throttle\_init stops in thread\_call\_allocate, which does not reach zalloc but kalloc\_type\_impl\_internal, the typed allocator; setup itself is trivial, so the allocation is what blocks.
+- bsd\_init's first printf also never returns: kprintf's disabled-output branch calls os\_log\_with\_args, and printf itself formats through console\_printbuf\_putc, which needs a console that PE\_create\_console and vcattach currently never create. Patching os\_log\_with\_args out is not enough; patching printf out moves the boot to kauth\_init, which then does not return either.
+- The interrupt controller is not part of the kernel image: the symbols are ArmCpu::mapGic, ArmCpu::prepareGic and ArmCpu::enableGic in the prelinked AppleARMCPU kext. Without kext loading and IOKit matching there is no GIC, so the bring-up kernel has to keep IRQs masked, and every wait that needs an interrupt or a timer never returns.
+- The devicetree generator added the arm-io window base to the GIC reg but pe\_arm\_map\_interrupt\_controller already maps soc\_phys + reg, so the GIC and timer landed at 0x2EA00000 instead of 0x17A00000. The injected reg now keeps the window offsets \(0xa00000, 0xa60000\) and the mapping resolves to the real addresses.
+- Restoring the real PE\_lockdown\_iokit \(IOKit matching\) with the printf/os\_log/throttle stubs in place still does not return, so driver matching is the next thing to walk.
+- PE\_lockdown\_iokit is zalloc\_iokit\_lockdown\(\) followed by a tail branch to StartIOKitMatching; StartIOKitMatching calls IOPlatformExpertDevice::startIOServiceMatching, which stops in IOWorkLoop::workLoop, whose first step is OSObject\_typed\_operator\_new - so the stop could never be about drivers: it is kalloc\_type\_impl\_internal.
+- kalloc\_type\_impl\_internal ends in zalloc\_ext with the Z\_NOFAIL flag set, and Z\_NOFAIL retries forever; with one CPU, no interrupt controller and IRQs masked, a zone that cannot reach a page never returns. ArmCpu::start \(drivers/ArmCpu/ArmCpu.cpp\) is what would call prepareGic/mapGic/enableGic, so the GIC, the kext matching and the allocator are one dependency cycle.
 
 ### 完成条件
 
@@ -580,11 +639,11 @@ OnePlus 8T \(KB2000\). Firmware, menu and payload volume work. The kernel runs t
 
 ### 下一步
 
-- Boot out/prammap-boot.img and read the pram one-stub: if it reports last=0, move the 32 checkpoint bytes to pram.
+- Break the cycle at the GIC: either build the kernel with the generic gic\_v3\_irq.c driver \(add it to osfmk/arm64/Makefile, it is not in the object list today, and it reads /arm-io/gic whose reg the ADT now encodes correctly\), or get ArmCpu::prepareGic to run before matching. Also confirm why zalloc\_ext cannot reach a page at that point.
 
 ### 证据
 
-- `device`: [Seventeen exit-boot-services notifications, a hung notification phase and a passing hand-off after skipping them; kernel entry, MMU enable and \_machine\_startup all confirmed by bars and timed resets.](https://github.com/stevedang67889/UniXNU-kebab/blob/5ba9d471c59a893ef40868190d73d88edb1af453/docs/bring-up.md)
+- `device`: [Seventeen exit-boot-services notifications, a hung notification phase and a passing hand-off after skipping them; kernel entry, MMU enable and \_machine\_startup all confirmed by bars and timed resets.](https://github.com/stevedang67889/UniXNU-kebab/blob/a49e6bb0d15b50779f8cd28599158378c4cb70ff/docs/bring-up.md)
   Command: <code>flash each bisect image and photograph the panel</code>. Revision: `97f6fea12dae49a1bbc30ccd22c098b82b97dbe4`.
 
 </div>

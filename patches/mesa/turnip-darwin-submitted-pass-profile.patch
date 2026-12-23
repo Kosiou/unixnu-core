@@ -1,4 +1,147 @@
+diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
+index dd99f4e..0e3d5c8 100644
+--- a/src/freedreno/vulkan/tu_clear_blit.cc
++++ b/src/freedreno/vulkan/tu_clear_blit.cc
+@@ -5090,6 +5090,9 @@ tu_emit_clear_gmem_attachment(struct tu_cmd_buffer *cmd,
+       &cmd->state.pass->attachments[attachment];
+ 
+    trace_start_gmem_clear(&cmd->rp_trace, cs, cmd, att->format, att->samples);
++   tu_darwin_trace_attachment(cmd, attachment, attachment, 4,
++                               !!(mask & (VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT)) |
++                               (!!(mask & VK_IMAGE_ASPECT_STENCIL_BIT) << 1));
+ 
+    tu_cs_emit_regs(cs,
+                    A6XX_RB_RESOLVE_GMEM_BUFFER_INFO(tu_msaa_samples(att->samples)));
+@@ -6069,6 +6072,9 @@ tu_load_gmem_attachment(struct tu_cmd_buffer *cmd,
+     * cleared and don't emit cond_exec.
+     */
+    bool cond_exec = cond_exec_allowed && attachment->cond_load_allowed;
++   tu_darwin_trace_attachment(cmd, a, gmem_a, 1,
++                               load_common | (load_stencil << 1) | (cond_exec << 2) |
++                               (force_load << 3));
+    if (cond_exec)
+       tu_begin_load_store_cond_exec(cmd, cs, true);
+ 
+@@ -6568,6 +6574,9 @@ tu_store_gmem_attachment(struct tu_cmd_buffer *cmd,
+     * which could have happened either by load_op or via vkCmdClearAttachments.
+     */
+    bool cond_exec = cond_exec_allowed && src->cond_store_allowed;
++   tu_darwin_trace_attachment(cmd, a, gmem_a, resolve ? 3 : 2,
++                               store_common | (store_separate_stencil << 1) |
++                               (cond_exec << 2) | (use_fast_path << 4) | (unaligned << 5));
+    if (cond_exec) {
+       tu_begin_load_store_cond_exec(cmd, cs, false);
+    }
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 58d9447..ff4a313 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -1550,8 +1550,9 @@ use_sysmem_rendering(struct tu_cmd_buffer *cmd,
+                      tu_autotune::rp_ctx_t *rp_ctx,
+                      tu_autotune::rp_key_opt rp_key)
+ {
+-   if (TU_DEBUG(SYSMEM)) {
+-      cmd->state.rp.gmem_disable_reason = "TU_DEBUG(SYSMEM)";
++   const uint32_t capture_mode = tu_darwin_trace_render_mode(cmd);
++   if (TU_DEBUG(SYSMEM) || capture_mode == 2) {
++      cmd->state.rp.gmem_disable_reason = capture_mode == 2 ? "Capture selected sysmem" : "TU_DEBUG(SYSMEM)";
+       return true;
+    }
+ 
+@@ -1606,8 +1607,8 @@ use_sysmem_rendering(struct tu_cmd_buffer *cmd,
+       return true;
+    }
+ 
+-   if (TU_DEBUG(GMEM)) {
+-      cmd->state.rp.gmem_disable_reason = "TU_DEBUG(GMEM)";
++   if (TU_DEBUG(GMEM) || capture_mode == 1) {
++      cmd->state.rp.gmem_disable_reason = capture_mode == 1 ? "Capture selected gmem" : "TU_DEBUG(GMEM)";
+       return false;
+    }
+ 
+@@ -3886,6 +3887,8 @@ tu6_render_tile(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
+                 tu_autotune::rp_ctx_t rp_ctx,
+                 const struct tu_vsc_config *vsc)
+ {
++   tu_darwin_trace_pass_tile(cmd);
++
+    uint32_t tile_idx = (tile->pos.y * vsc->tile_count.width) + tile->pos.x;
+    tu6_emit_tile_select<CHIP>(cmd, &cmd->cs, tile, fdm_offsets);
+    tu_lrz_before_tile<CHIP>(cmd, &cmd->cs);
+@@ -4314,6 +4317,7 @@ tu_cmd_render(struct tu_cmd_buffer *cmd_buffer,
+    tu_autotune::rp_ctx_t rp_ctx = NULL;
+    const bool sysmem = use_sysmem_rendering(cmd_buffer, &rp_ctx, rp_key);
+    tu_note_render_mode(cmd_buffer, sysmem);
++   tu_darwin_trace_pass_render(cmd_buffer, sysmem, !sysmem && use_hw_binning(cmd_buffer));
+ 
+    if (sysmem) {
+       tu_cmd_render_sysmem<CHIP>(cmd_buffer, rp_ctx);
+@@ -4324,6 +4328,8 @@ tu_cmd_render(struct tu_cmd_buffer *cmd_buffer,
+ 
+ static void tu_reset_render_pass(struct tu_cmd_buffer *cmd_buffer)
+ {
++   tu_darwin_trace_pass_end(cmd_buffer);
++
+    /* discard draw_cs and draw_epilogue_cs entries now that the tiles are
+       rendered */
+    tu_cs_discard_entries(&cmd_buffer->draw_cs);
+@@ -7277,6 +7283,8 @@ tu_CmdBeginRenderPass2(VkCommandBuffer commandBuffer,
+       return;
+    }
+ 
++   tu_darwin_trace_pass_begin(cmd);
++
+    VK_FROM_HANDLE(tu_render_pass, pass, pRenderPassBegin->renderPass);
+    VK_FROM_HANDLE(tu_framebuffer, fb, pRenderPassBegin->framebuffer);
+ 
+@@ -7382,6 +7390,8 @@ tu_CmdBeginRendering(VkCommandBuffer commandBuffer,
+ {
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+ 
++   tu_darwin_trace_pass_begin(cmd);
++
+    tu_setup_dynamic_render_pass(cmd, pRenderingInfo);
+    tu_setup_dynamic_framebuffer(cmd, pRenderingInfo);
+ 
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
+index ee5ad72..79aff5a 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.h
++++ b/src/freedreno/vulkan/tu_cmd_buffer.h
+@@ -673,6 +673,11 @@ struct tu_cmd_buffer
+    uint64_t darwin_trace_copy_destination;
+    uint32_t darwin_trace_generation;
+    bool darwin_trace_pending;
++   struct tu_darwin_command_profile *darwin_profile;
++   uint64_t darwin_trace_encoder;
++   uint64_t darwin_trace_instance;
++   uint64_t darwin_trace_split_reason;
++   uint32_t darwin_trace_pass_id;
+ 
+    tu_autotune::cmd_buf_ctx autotune_ctx;
+ 
+diff --git a/src/freedreno/vulkan/tu_cs.cc b/src/freedreno/vulkan/tu_cs.cc
+index 839a651..2682d2b 100644
+--- a/src/freedreno/vulkan/tu_cs.cc
++++ b/src/freedreno/vulkan/tu_cs.cc
+@@ -455,6 +455,8 @@ tu_cs_begin_sub_stream_aligned(struct tu_cs *cs, uint32_t count,
+    tu_cs_init_external(sub_cs, cs->device, cs->cur, cs->reserved_end,
+                        tu_cs_get_cur_iova(cs), cs->writeable);
+    sub_cs->parent = cs;
++   sub_cs->darwin_trace_cmd = cs->darwin_trace_cmd;
++   sub_cs->darwin_trace_stream = cs->darwin_trace_stream;
+    tu_cs_begin(sub_cs);
+    result = tu_cs_reserve_space(sub_cs, count * size);
+    return tu_cs_set_error(sub_cs, result);
+@@ -640,6 +642,7 @@ tu_cs_reset(struct tu_cs *cs)
+    cs->record_result = VK_SUCCESS;
+    cs->cond_stack_depth = 0;
+    cs->pkt = nullptr;
++   cs->darwin_trace_event_opcode = 0;
+    util_dynarray_clear(&cs->resource_ranges);
+ 
+    if (cs->mode == TU_CS_MODE_EXTERNAL) {
 diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
+index da3d794..e342c6d 100644
 --- a/src/freedreno/vulkan/tu_cs.h
 +++ b/src/freedreno/vulkan/tu_cs.h
 @@ -11,6 +11,7 @@
@@ -9,33 +152,33 @@ diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
  
  /* For breadcrumbs we may open a network socket based on the envvar,
   * it's not something that should be enabled by default.
-@@ -119,6 +120,12 @@
-    uint32_t breadcrumb_emit_after;
+@@ -120,6 +121,12 @@ struct tu_cs
  
     tu_pkt *pkt;
-+
+ 
 +   struct tu_cmd_buffer *darwin_trace_cmd; /* Active capture owner, including temporary substreams. */
 +   uint8_t darwin_trace_stream;
 +   uint8_t darwin_trace_event_opcode; /* An EVENT_WRITE header awaiting its first payload word. */
 +   const char *darwin_trace_event_function;
 +   uint32_t darwin_trace_event_line;
- 
++
     tu_crb crb(uint32_t nregs);
  };
-@@ -335,6 +342,12 @@
-    assert(cs->cur < cs->reserved_end);
+ 
+@@ -336,6 +343,12 @@ tu_cs_emit(struct tu_cs *cs, uint32_t value)
     *cs->cur = value;
     ++cs->cur;
-+
+ 
 +   if (cs->darwin_trace_event_opcode) {
 +      tu_darwin_trace_packet(cs, cs->darwin_trace_event_opcode, value & 0xff,
 +                             cs->darwin_trace_event_function, cs->darwin_trace_event_line);
 +      cs->darwin_trace_event_opcode = 0;
 +   }
- 
++
  #if TU_BREADCRUMBS_ENABLED
     cs->breadcrumb_emit_after--;
-@@ -361,6 +374,12 @@
+    if (cs->breadcrumb_emit_after == 0)
+@@ -361,6 +374,12 @@ tu_cs_emit_array(struct tu_cs *cs, const uint32_t *values, uint32_t length)
     assert(cs->cur + length <= cs->reserved_end);
     memcpy(cs->cur, values, sizeof(uint32_t) * length);
     cs->cur += length;
@@ -48,7 +191,7 @@ diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
  }
  
  /**
-@@ -422,7 +441,8 @@
+@@ -422,7 +441,8 @@ tu_cs_emit_pkt4(struct tu_cs *cs, uint16_t regindx, uint16_t cnt)
   * Emit a type-7 command packet header into a command stream.
   */
  static inline void
@@ -58,7 +201,7 @@ diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
  {
     if (cs->record_result != VK_SUCCESS) {
        return;
-@@ -435,14 +455,23 @@
+@@ -435,14 +455,23 @@ tu_cs_emit_pkt7(struct tu_cs *cs, uint8_t opcode, uint16_t cnt)
  
     tu_cs_reserve(cs, cnt + 1);
     tu_cs_emit(cs, pm4_pkt7_hdr(opcode, cnt));
@@ -87,212 +230,8 @@ diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
  static inline void
  tu_cs_emit_qw(struct tu_cs *cs, uint64_t value)
  {
-diff --git a/src/freedreno/vulkan/tu_cs.cc b/src/freedreno/vulkan/tu_cs.cc
---- a/src/freedreno/vulkan/tu_cs.cc
-+++ b/src/freedreno/vulkan/tu_cs.cc
-@@ -455,6 +455,8 @@
-    tu_cs_init_external(sub_cs, cs->device, cs->cur, cs->reserved_end,
-                        tu_cs_get_cur_iova(cs), cs->writeable);
-    sub_cs->parent = cs;
-+   sub_cs->darwin_trace_cmd = cs->darwin_trace_cmd;
-+   sub_cs->darwin_trace_stream = cs->darwin_trace_stream;
-    tu_cs_begin(sub_cs);
-    result = tu_cs_reserve_space(sub_cs, count * size);
-    return tu_cs_set_error(sub_cs, result);
-@@ -640,6 +642,7 @@
-    cs->record_result = VK_SUCCESS;
-    cs->cond_stack_depth = 0;
-    cs->pkt = nullptr;
-+   cs->darwin_trace_event_opcode = 0;
-    util_dynarray_clear(&cs->resource_ranges);
- 
-    if (cs->mode == TU_CS_MODE_EXTERNAL) {
-diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
---- a/src/freedreno/vulkan/tu_cmd_buffer.h
-+++ b/src/freedreno/vulkan/tu_cmd_buffer.h
-@@ -673,6 +673,11 @@
-    uint64_t darwin_trace_copy_destination;
-    uint32_t darwin_trace_generation;
-    bool darwin_trace_pending;
-+   struct tu_darwin_command_profile *darwin_profile;
-+   uint64_t darwin_trace_encoder;
-+   uint64_t darwin_trace_instance;
-+   uint64_t darwin_trace_split_reason;
-+   uint32_t darwin_trace_pass_id;
- 
-    tu_autotune::cmd_buf_ctx autotune_ctx;
- 
-diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
---- a/src/freedreno/vulkan/tu_cmd_buffer.cc
-+++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -1550,8 +1550,9 @@
-                      tu_autotune::rp_ctx_t *rp_ctx,
-                      tu_autotune::rp_key_opt rp_key)
- {
--   if (TU_DEBUG(SYSMEM)) {
--      cmd->state.rp.gmem_disable_reason = "TU_DEBUG(SYSMEM)";
-+   const uint32_t capture_mode = tu_darwin_trace_render_mode(cmd);
-+   if (TU_DEBUG(SYSMEM) || capture_mode == 2) {
-+      cmd->state.rp.gmem_disable_reason = capture_mode == 2 ? "Capture selected sysmem" : "TU_DEBUG(SYSMEM)";
-       return true;
-    }
- 
-@@ -1606,8 +1607,8 @@
-       return true;
-    }
- 
--   if (TU_DEBUG(GMEM)) {
--      cmd->state.rp.gmem_disable_reason = "TU_DEBUG(GMEM)";
-+   if (TU_DEBUG(GMEM) || capture_mode == 1) {
-+      cmd->state.rp.gmem_disable_reason = capture_mode == 1 ? "Capture selected gmem" : "TU_DEBUG(GMEM)";
-       return false;
-    }
- 
-@@ -3886,6 +3887,8 @@
-                 tu_autotune::rp_ctx_t rp_ctx,
-                 const struct tu_vsc_config *vsc)
- {
-+   tu_darwin_trace_pass_tile(cmd);
-+
-    uint32_t tile_idx = (tile->pos.y * vsc->tile_count.width) + tile->pos.x;
-    tu6_emit_tile_select<CHIP>(cmd, &cmd->cs, tile, fdm_offsets);
-    tu_lrz_before_tile<CHIP>(cmd, &cmd->cs);
-@@ -4314,6 +4317,7 @@
-    tu_autotune::rp_ctx_t rp_ctx = NULL;
-    const bool sysmem = use_sysmem_rendering(cmd_buffer, &rp_ctx, rp_key);
-    tu_note_render_mode(cmd_buffer, sysmem);
-+   tu_darwin_trace_pass_render(cmd_buffer, sysmem, !sysmem && use_hw_binning(cmd_buffer));
- 
-    if (sysmem) {
-       tu_cmd_render_sysmem<CHIP>(cmd_buffer, rp_ctx);
-@@ -4324,6 +4328,8 @@
- 
- static void tu_reset_render_pass(struct tu_cmd_buffer *cmd_buffer)
- {
-+   tu_darwin_trace_pass_end(cmd_buffer);
-+
-    /* discard draw_cs and draw_epilogue_cs entries now that the tiles are
-       rendered */
-    tu_cs_discard_entries(&cmd_buffer->draw_cs);
-@@ -7277,6 +7283,8 @@
-       return;
-    }
- 
-+   tu_darwin_trace_pass_begin(cmd);
-+
-    VK_FROM_HANDLE(tu_render_pass, pass, pRenderPassBegin->renderPass);
-    VK_FROM_HANDLE(tu_framebuffer, fb, pRenderPassBegin->framebuffer);
- 
-@@ -7381,6 +7389,8 @@
-                      const VkRenderingInfo *pRenderingInfo)
- {
-    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
-+
-+   tu_darwin_trace_pass_begin(cmd);
- 
-    tu_setup_dynamic_render_pass(cmd, pRenderingInfo);
-    tu_setup_dynamic_framebuffer(cmd, pRenderingInfo);
-diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
---- a/src/freedreno/vulkan/tu_clear_blit.cc
-+++ b/src/freedreno/vulkan/tu_clear_blit.cc
-@@ -5090,6 +5090,9 @@
-       &cmd->state.pass->attachments[attachment];
- 
-    trace_start_gmem_clear(&cmd->rp_trace, cs, cmd, att->format, att->samples);
-+   tu_darwin_trace_attachment(cmd, attachment, attachment, 4,
-+                               !!(mask & (VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT)) |
-+                               (!!(mask & VK_IMAGE_ASPECT_STENCIL_BIT) << 1));
- 
-    tu_cs_emit_regs(cs,
-                    A6XX_RB_RESOLVE_GMEM_BUFFER_INFO(tu_msaa_samples(att->samples)));
-@@ -6069,6 +6072,9 @@
-     * cleared and don't emit cond_exec.
-     */
-    bool cond_exec = cond_exec_allowed && attachment->cond_load_allowed;
-+   tu_darwin_trace_attachment(cmd, a, gmem_a, 1,
-+                               load_common | (load_stencil << 1) | (cond_exec << 2) |
-+                               (force_load << 3));
-    if (cond_exec)
-       tu_begin_load_store_cond_exec(cmd, cs, true);
- 
-@@ -6568,6 +6574,9 @@
-     * which could have happened either by load_op or via vkCmdClearAttachments.
-     */
-    bool cond_exec = cond_exec_allowed && src->cond_store_allowed;
-+   tu_darwin_trace_attachment(cmd, a, gmem_a, resolve ? 3 : 2,
-+                               store_common | (store_separate_stencil << 1) |
-+                               (cond_exec << 2) | (use_fast_path << 4) | (unaligned << 5));
-    if (cond_exec) {
-       tu_begin_load_store_cond_exec(cmd, cs, false);
-    }
-diff --git a/src/freedreno/vulkan/tu_darwin_trace.h b/src/freedreno/vulkan/tu_darwin_trace.h
---- a/src/freedreno/vulkan/tu_darwin_trace.h
-+++ b/src/freedreno/vulkan/tu_darwin_trace.h
-@@ -3,6 +3,7 @@
- #define TU_DARWIN_TRACE_H
- 
- #include <stddef.h>
-+#include <stdbool.h>
- #include <stdint.h>
- #include <vulkan/vulkan_core.h>
- 
-@@ -10,12 +11,24 @@
- struct tu_cmd_buffer;
- struct tu_queue;
- struct tu_u_trace_submission_data;
-+struct tu_cs;
-+struct tu_darwin_command_profile;
- 
- enum {
-    TU_DARWIN_TRACE_SKIP_GMEM = 1,
- };
- 
- #if defined(TU_HAS_DARWIN) && __has_include("NativeAdrenoTrace.h")
-+void tu_darwin_trace_packet(struct tu_cs *cs, uint32_t opcode, uint32_t event,
-+                            const char *function, uint32_t line);
-+void tu_darwin_trace_pass_begin(struct tu_cmd_buffer *cmd);
-+void tu_darwin_trace_pass_render(struct tu_cmd_buffer *cmd, bool sysmem, bool binning);
-+void tu_darwin_trace_pass_tile(struct tu_cmd_buffer *cmd);
-+void tu_darwin_trace_pass_end(struct tu_cmd_buffer *cmd);
-+void tu_darwin_trace_attachment(struct tu_cmd_buffer *cmd, uint32_t attachment,
-+                                uint32_t gmem_attachment, uint32_t operation,
-+                                uint32_t flags);
-+uint32_t tu_darwin_trace_render_mode(struct tu_cmd_buffer *cmd);
- void tu_darwin_trace_init(struct tu_device *device);
- void tu_darwin_trace_finish(struct tu_device *device);
- void tu_darwin_trace_begin(struct tu_cmd_buffer *cmd);
-@@ -35,6 +48,30 @@
-                                          uint32_t type, uint32_t flags,
-                                          const uint64_t *words, uint32_t count);
- #else
-+static inline void tu_darwin_trace_packet(struct tu_cs *, uint32_t, uint32_t,
-+                                         const char *, uint32_t)
-+{
-+}
-+static inline void tu_darwin_trace_pass_begin(struct tu_cmd_buffer *)
-+{
-+}
-+static inline void tu_darwin_trace_pass_render(struct tu_cmd_buffer *, bool, bool)
-+{
-+}
-+static inline void tu_darwin_trace_pass_tile(struct tu_cmd_buffer *)
-+{
-+}
-+static inline void tu_darwin_trace_pass_end(struct tu_cmd_buffer *)
-+{
-+}
-+static inline void tu_darwin_trace_attachment(struct tu_cmd_buffer *, uint32_t,
-+                                            uint32_t, uint32_t, uint32_t)
-+{
-+}
-+static inline uint32_t tu_darwin_trace_render_mode(struct tu_cmd_buffer *)
-+{
-+   return 0;
-+}
- static inline void tu_darwin_trace_init(struct tu_device *)
- {
- }
 diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_darwin_trace.cc
+index 018cd77..ca341f8 100644
 --- a/src/freedreno/vulkan/tu_darwin_trace.cc
 +++ b/src/freedreno/vulkan/tu_darwin_trace.cc
 @@ -13,21 +13,83 @@
@@ -380,7 +319,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
  /* tu_darwin_trace_queue holds records from one class of producers. */
  struct tu_darwin_trace_queue {
     NativeAdrenoTraceEvent events[TRACE_QUEUE_EVENTS];
-@@ -46,6 +108,7 @@
+@@ -46,6 +108,7 @@ struct tu_darwin_trace_state {
     pthread_cond_t changed;
     bool stop;
     uint32_t active_generation;
@@ -388,7 +327,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     NativeAdrenoTraceProducer producer;
     tu_darwin_trace_queue queues[TRACE_QUEUE_COUNT];
     uint32_t next_queue;
-@@ -65,6 +128,7 @@
+@@ -65,6 +128,7 @@ struct tu_darwin_trace_state {
     uint64_t wait_dwords;
     uint64_t extra_idle_dwords;
     uint64_t stage_commands[12];
@@ -396,7 +335,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     mach_timebase_info_data_t timebase;
  };
  
-@@ -74,6 +138,169 @@
+@@ -74,6 +138,169 @@ trace_state(struct tu_device *device)
     return (tu_darwin_trace_state *)device->darwin_trace;
  }
  
@@ -566,12 +505,10 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
  static uint64_t
  trace_now(tu_darwin_trace_state *state)
  {
-@@ -132,6 +359,146 @@
-    pthread_mutex_lock(&state->mutex);
-    trace_append_locked(state, generation, event);
+@@ -134,6 +361,146 @@ trace_append(tu_darwin_trace_state *state, uint32_t generation,
     pthread_mutex_unlock(&state->mutex);
-+}
-+
+ }
+ 
 +static void
 +trace_profile_append(tu_darwin_trace_state *state, tu_cmd_buffer *cmd,
 +                      const NativeAdrenoTraceEvent &submission,
@@ -710,10 +647,12 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
 +                            secondary.inherited_pass ? profile : NULL,
 +                            secondary.inherited_pass);
 +   }
- }
- 
++}
++
  static bool
-@@ -279,13 +646,14 @@
+ trace_accept(struct u_trace *trace, uint32_t count, uint32_t type, uint64_t allocation_bytes)
+ {
+@@ -279,13 +646,14 @@ trace_consume(struct u_trace_context *context, uint32_t generation, uint64_t tim
        trace_argument(&event, NativeAdrenoTraceArgWidth, data->width);
        trace_argument(&event, NativeAdrenoTraceArgHeight, data->height);
        trace_argument(&event, NativeAdrenoTraceArgBins, data->numberOfBins);
@@ -730,7 +669,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     } else if (event.point == NativeAdrenoTraceTurnipCacheFlush && begin) {
        const struct trace_start_cache_flush *data = (const struct trace_start_cache_flush *)payload;
        trace_argument(&event, NativeAdrenoTraceArgFlushBits, data->flush_bits);
-@@ -457,6 +825,12 @@
+@@ -457,6 +825,12 @@ trace_worker(void *opaque)
        const bool running = query_ok && status.state == NativeAdrenoTraceRunning &&
                             !p_atomic_read(&state->stop);
        if (running && !state->producer.producer_id) {
@@ -743,7 +682,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
           NativeAdrenoTraceProducer producer = {};
           producer.version = NativeAdrenoTraceVersion;
           producer.generation = status.generation;
-@@ -478,6 +852,15 @@
+@@ -478,6 +852,15 @@ trace_worker(void *opaque)
              state->extra_idle_dwords = 0;
              state->next_queue = TRACE_METADATA_QUEUE;
              state->end_records_written = false;
@@ -759,7 +698,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
              p_atomic_set(&state->active_generation, producer.generation);
              pthread_mutex_unlock(&state->mutex);
           }
-@@ -485,6 +868,7 @@
+@@ -485,6 +868,7 @@ trace_worker(void *opaque)
        if (p_atomic_read(&state->stop) || (query_ok && !running)) {
           pthread_mutex_lock(&state->mutex);
           p_atomic_set(&state->active_generation, 0);
@@ -767,7 +706,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
           state->unsubmitted_commands += state->pending_commands;
           state->pending_commands = 0;
           pthread_mutex_unlock(&state->mutex);
-@@ -545,11 +929,9 @@
+@@ -545,11 +929,9 @@ tu_darwin_trace_init(struct tu_device *device)
     device->trace_context.enabled_traces = (u_trace_type)(device->trace_context.enabled_traces |
                                                          U_TRACE_TYPE_EXTERNAL);
     tu_gpu_tracepoint = TU_GPU_TRACEPOINT_RENDER_PASS | TU_GPU_TRACEPOINT_BINNING_IB |
@@ -781,11 +720,10 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     if (pthread_create(&state->worker, NULL, trace_worker, state)) {
        device->darwin_trace = NULL;
        device->trace_context.accept_external_event = NULL;
-@@ -603,7 +985,22 @@
-       cmd->darwin_trace_pending = true;
+@@ -604,6 +986,21 @@ tu_darwin_trace_begin(struct tu_cmd_buffer *cmd)
        cmd->trace.external_generation = cmd->darwin_trace_generation;
        cmd->rp_trace.external_generation = cmd->darwin_trace_generation;
-+   }
+    }
 +   if (cmd->darwin_trace_generation) {
 +      if (state->reserved_bytes + sizeof(tu_darwin_command_profile) <= TRACE_MEMORY_BYTES) {
 +         cmd->darwin_profile = (tu_darwin_command_profile *)calloc(1, sizeof(tu_darwin_command_profile));
@@ -794,7 +732,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
 +            state->reserved_bytes_peak = MAX2(state->reserved_bytes_peak, state->reserved_bytes);
 +         }
 +      }
-    }
++   }
 +   tu_cs *streams[] = {&cmd->cs, &cmd->draw_cs, &cmd->tile_store_cs,
 +                      &cmd->draw_epilogue_cs, &cmd->sub_cs};
 +   for (uint32_t i = 0; i < ARRAY_SIZE(streams); ++i) {
@@ -804,7 +742,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     pthread_mutex_unlock(&state->mutex);
  }
  
-@@ -611,6 +1008,15 @@
+@@ -611,6 +1008,15 @@ void
  tu_darwin_trace_release(struct tu_cmd_buffer *cmd)
  {
     tu_darwin_trace_state *state = trace_state(cmd->device);
@@ -820,7 +758,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     if (state && cmd->darwin_trace_pending) {
        pthread_mutex_lock(&state->mutex);
        if (cmd->darwin_trace_generation == state->producer.generation && state->pending_commands) {
-@@ -622,6 +1028,10 @@
+@@ -622,6 +1028,10 @@ tu_darwin_trace_release(struct tu_cmd_buffer *cmd)
     cmd->darwin_trace_copy_id = 0;
     cmd->darwin_trace_copy_source = 0;
     cmd->darwin_trace_copy_destination = 0;
@@ -831,7 +769,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     cmd->darwin_trace_generation = 0;
     cmd->trace.external_generation = 0;
     cmd->rp_trace.external_generation = 0;
-@@ -634,6 +1044,19 @@
+@@ -634,6 +1044,19 @@ tu_darwin_trace_execute(struct tu_cmd_buffer *cmd, struct tu_cmd_buffer *seconda
     if (!state || !cmd->darwin_trace_generation) {
        return;
     }
@@ -851,7 +789,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     NativeAdrenoTraceEvent event = trace_cpu_event(state, NativeAdrenoTraceTurnipExecute,
                                                   "execute_secondary");
     event.command_buffer_id = cmd->darwin_trace_id;
-@@ -650,6 +1073,7 @@
+@@ -650,6 +1073,7 @@ tu_darwin_trace_submit(struct tu_queue *queue, struct tu_cmd_buffer **commands,
        return;
     }
  
@@ -859,7 +797,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     for (uint32_t i = 0; i < count; ++i) {
        tu_cmd_buffer *cmd = commands[i];
        if (!(cmd->usage_flags & VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT) ||
-@@ -697,6 +1121,18 @@
+@@ -697,6 +1121,18 @@ tu_darwin_trace_submit(struct tu_queue *queue, struct tu_cmd_buffer **commands,
        event.completion_id = queue->fence;
        event.queue_id = queue->msm_queue_id;
        trace_append_locked(state, cmd->darwin_trace_generation, event);
@@ -878,7 +816,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
        if (data && u_trace_has_points(&cmd->trace) && !data->darwin_trace_generation) {
           data->darwin_trace_generation = cmd->darwin_trace_generation;
           state->pending_submissions++;
-@@ -768,7 +1204,7 @@
+@@ -768,7 +1204,7 @@ tu_NativeAdrenoTraceMetal(VkDevice handle, VkCommandBuffer command,
  {
     VK_FROM_HANDLE(tu_device, device, handle);
     tu_darwin_trace_state *state = trace_state(device);
@@ -887,7 +825,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
        return;
     }
     const uint32_t generation = p_atomic_read(&state->active_generation);
-@@ -779,7 +1215,8 @@
+@@ -779,7 +1215,8 @@ tu_NativeAdrenoTraceMetal(VkDevice handle, VkCommandBuffer command,
                                  "metal_texture", "metal_pipeline", "metal_draw", "metal_encoder_end",
                                  "metal_copy", "metal_copy_region", "metal_copy_subresource",
                                  "metal_copy_offset", "metal_texture_image", "metal_image_layout",
@@ -897,7 +835,7 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     NativeAdrenoTraceEvent event = trace_cpu_event(state, type, names[type]);
     event.source = NativeAdrenoTraceSourceMetal;
     event.flags = flags << 16;
-@@ -791,6 +1228,11 @@
+@@ -791,6 +1228,11 @@ tu_NativeAdrenoTraceMetal(VkDevice handle, VkCommandBuffer command,
           cmd->darwin_trace_copy_source = words[1];
           cmd->darwin_trace_copy_destination = words[2];
        }
@@ -909,10 +847,79 @@ diff --git a/src/freedreno/vulkan/tu_darwin_trace.cc b/src/freedreno/vulkan/tu_d
     }
     for (uint32_t i = 0; i < count; ++i) {
        trace_argument(&event, type * 16 + i, words[i]);
+diff --git a/src/freedreno/vulkan/tu_darwin_trace.h b/src/freedreno/vulkan/tu_darwin_trace.h
+index 9301618..cad5961 100644
+--- a/src/freedreno/vulkan/tu_darwin_trace.h
++++ b/src/freedreno/vulkan/tu_darwin_trace.h
+@@ -3,6 +3,7 @@
+ #define TU_DARWIN_TRACE_H
+ 
+ #include <stddef.h>
++#include <stdbool.h>
+ #include <stdint.h>
+ #include <vulkan/vulkan_core.h>
+ 
+@@ -10,12 +11,24 @@ struct tu_device;
+ struct tu_cmd_buffer;
+ struct tu_queue;
+ struct tu_u_trace_submission_data;
++struct tu_cs;
++struct tu_darwin_command_profile;
+ 
+ enum {
+    TU_DARWIN_TRACE_SKIP_GMEM = 1,
+ };
+ 
+ #if defined(TU_HAS_DARWIN) && __has_include("NativeAdrenoTrace.h")
++void tu_darwin_trace_packet(struct tu_cs *cs, uint32_t opcode, uint32_t event,
++                            const char *function, uint32_t line);
++void tu_darwin_trace_pass_begin(struct tu_cmd_buffer *cmd);
++void tu_darwin_trace_pass_render(struct tu_cmd_buffer *cmd, bool sysmem, bool binning);
++void tu_darwin_trace_pass_tile(struct tu_cmd_buffer *cmd);
++void tu_darwin_trace_pass_end(struct tu_cmd_buffer *cmd);
++void tu_darwin_trace_attachment(struct tu_cmd_buffer *cmd, uint32_t attachment,
++                                uint32_t gmem_attachment, uint32_t operation,
++                                uint32_t flags);
++uint32_t tu_darwin_trace_render_mode(struct tu_cmd_buffer *cmd);
+ void tu_darwin_trace_init(struct tu_device *device);
+ void tu_darwin_trace_finish(struct tu_device *device);
+ void tu_darwin_trace_begin(struct tu_cmd_buffer *cmd);
+@@ -35,6 +48,30 @@ void VKAPI_CALL tu_NativeAdrenoTraceMetal(VkDevice device, VkCommandBuffer comma
+                                          uint32_t type, uint32_t flags,
+                                          const uint64_t *words, uint32_t count);
+ #else
++static inline void tu_darwin_trace_packet(struct tu_cs *, uint32_t, uint32_t,
++                                         const char *, uint32_t)
++{
++}
++static inline void tu_darwin_trace_pass_begin(struct tu_cmd_buffer *)
++{
++}
++static inline void tu_darwin_trace_pass_render(struct tu_cmd_buffer *, bool, bool)
++{
++}
++static inline void tu_darwin_trace_pass_tile(struct tu_cmd_buffer *)
++{
++}
++static inline void tu_darwin_trace_pass_end(struct tu_cmd_buffer *)
++{
++}
++static inline void tu_darwin_trace_attachment(struct tu_cmd_buffer *, uint32_t,
++                                            uint32_t, uint32_t, uint32_t)
++{
++}
++static inline uint32_t tu_darwin_trace_render_mode(struct tu_cmd_buffer *)
++{
++   return 0;
++}
+ static inline void tu_darwin_trace_init(struct tu_device *)
+ {
+ }
 diff --git a/src/freedreno/vulkan/tu_tracepoints.py b/src/freedreno/vulkan/tu_tracepoints.py
+index 3305975..0a81c92 100644
 --- a/src/freedreno/vulkan/tu_tracepoints.py
 +++ b/src/freedreno/vulkan/tu_tracepoints.py
-@@ -136,6 +136,7 @@
+@@ -136,6 +136,7 @@ begin_end_tp('render_pass',
            Arg(type='str',      var='ubwc',        c_format='%s', length_arg='11', copy_func='strncpy'),
            Arg(type='const char *', var='cbDisableReason', c_format='%s'),],
      tp_struct=[Arg(type='uint16_t', name='width',               var='fb->width',                                            c_format='%u'),

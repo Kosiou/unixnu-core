@@ -12,6 +12,8 @@ layouts that xnu's makefiles expect are under PREFIX.
 Host dependencies come from apt, dnf, pacman, zypper, or a preconfigured environment.
 Clang and libclang are selected through llvm-config. Libraries and build products live under PREFIX.
 The xcrun, plutil and codesign shims are installed in /usr/bin for xnu's makefiles.
+For an unprivileged, preconfigured host pass --package-manager none --local-shims
+and a writable prefix. Add PREFIX/bin to PATH when building.
 """
 import argparse
 import os
@@ -216,7 +218,7 @@ def llvm(prefix, work, jobs, host):
         git_checkout(src, 'https://github.com/llvm/llvm-project', LLVM_COMMIT)
         run(['git', '-C', src, 'apply', HERE / 'llvm-xnu-builtin-type.patch'])
         run(['cmake', '-G', 'Ninja', '-S', src / 'llvm', '-B', src / 'build',
-             '-DLLVM_ENABLE_PROJECTS=clang', '-DLLVM_TARGETS_TO_BUILD=AArch64',
+             '-DLLVM_USE_LINKER=lld', '-DLLVM_ENABLE_PROJECTS=clang', '-DLLVM_TARGETS_TO_BUILD=AArch64',
              '-DCMAKE_BUILD_TYPE=Release', '-DLLVM_ENABLE_ASSERTIONS=ON',
              '-DLLVM_INCLUDE_TESTS=OFF', '-DLLVM_INCLUDE_EXAMPLES=OFF', '-DLLVM_INCLUDE_BENCHMARKS=OFF',
              '-DCLANG_ENABLE_STATIC_ANALYZER=OFF', '-DCLANG_ENABLE_ARCMT=OFF', '-DLLVM_PARALLEL_LINK_JOBS=1',
@@ -229,9 +231,10 @@ def llvm(prefix, work, jobs, host):
     return clang
 
 
-def shims(clt, xctoolchain, clang):
+def shims(clt, xctoolchain, clang, shim_dir):
     (clt / 'bin').mkdir(parents=True, exist_ok=True)
-    for name, directory in [(n, clt / 'bin') for n in CLT_SHIMS] + [(n, Path('/usr/bin')) for n in USR_BIN_SHIMS]:
+    shim_dir.mkdir(parents=True, exist_ok=True)
+    for name, directory in [(n, clt / 'bin') for n in CLT_SHIMS] + [(n, shim_dir) for n in USR_BIN_SHIMS]:
         shutil.copyfile(HERE / name, directory / name)
         (directory / name).chmod(0o755)
     env = dict(os.environ, CROSS_CLANG=str(clang), XNU_TOOLCHAIN_BIN=f'{clt / "bin"} {xctoolchain / "bin"}')
@@ -343,6 +346,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Install the UniXNU toolchain on a glibc Linux host.')
     parser.add_argument('prefix', nargs='?', default=os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
     parser.add_argument('--package-manager', choices=('auto', *PACKAGES, 'none'), default='auto')
+    parser.add_argument('--local-shims', action='store_true',
+                        help='install host shims under PREFIX/bin without changing /usr/bin')
     parser.add_argument('--print-packages', action='store_true', help='print package commands and exit')
     parser.add_argument('--check', action='store_true', help='check installed host tools and libraries without installing')
     parser.add_argument('--llvm-config', help='llvm-config for the host Clang/libclang installation; or LLVM_CONFIG')
@@ -359,8 +364,8 @@ def main(argv=None):
     if args.jobs < 1:
         parser.error('--jobs must be positive')
     if not args.check:
-        if os.geteuid():
-            parser.error('installation requires root; use --check to inspect host dependencies')
+        if os.geteuid() and not (args.local_shims and args.package_manager == 'none'):
+            parser.error('use --local-shims --package-manager none or install as root')
         for command in package_commands(package_manager(args.package_manager)):
             run(command, env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
     host = host_tools(args.llvm_config)
@@ -368,6 +373,9 @@ def main(argv=None):
         print(f'host dependencies ready: {host.cc}, {host.config}')
         return
     prefix = Path(args.prefix).expanduser().resolve()
+    shim_dir = prefix / 'bin' if args.local_shims else Path('/usr/bin')
+    if args.local_shims:
+        os.environ['PATH'] = str(shim_dir) + os.pathsep + os.environ['PATH']
     clt, xctoolchain = prefix / 'CommandLineTools/usr', prefix / 'XcodeDefault.xctoolchain/usr'
     include = clt.parent / 'SDKs/MacOSX.sdk/usr/include'
     jobs = args.jobs
@@ -376,7 +384,7 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix='unixnu-toolchain-', dir=os.environ.get('TMPDIR', '/var/tmp')) as tmp:
         work = Path(tmp)
         clang = llvm(prefix, work, jobs, host)
-        shims(clt, xctoolchain, clang)
+        shims(clt, xctoolchain, clang, shim_dir)
         cctools(clt, include, work, jobs, host)
         mig(clt, include, work, host)
         iig(xctoolchain, work, host)

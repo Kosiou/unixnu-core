@@ -13,7 +13,11 @@
 
 #include "Internal.h"
 
+#if T733_USB_MENU
+#define TICK_MS             5
+#else
 #define TICK_MS             100
+#endif
 #define DEFAULT_ROTATE_SEC  2
 
 #ifndef SCAN_SUSPEND
@@ -273,6 +277,15 @@ UniXNUMenuRun (
     Events[EventCount++] = gST->ConIn->WaitForKey;
   }
 
+#if T733_USB_MENU
+  // Serial selection remains limited to the initial menu. Consume the
+  // diagnostic opportunity even if USB is unavailable on this invocation.
+  BOOLEAN Diagnostic = !Countdown && T733TakeDiagnostic ();
+  if ((Countdown || Diagnostic) && !Builtin && HasInput && T733UsbStart (Config)) {
+    UniXNUUiDrawStatus (Ui, 2, Diagnostic ? L"USB last status only   |   Volume keys take local control"
+                                         : L"USB menu ready   |   Volume keys take local control");
+  }
+#endif
   UserActive      = FALSE;
   RotateAccum     = 0;
   LastShownSecond = -2;
@@ -286,11 +299,25 @@ UniXNUMenuRun (
 
     Status = gBS->WaitForEvent (EventCount, Events, &Signaled);
     if (EFI_ERROR (Status)) {
+#if T733_USB_MENU
+      // A highlighted entry alone is never a request to reboot.
+      Selected = Config->DefaultIndex;
+#endif
       break;
     }
 
+#if T733_USB_MENU
+    if (Signaled == 0 && EventCount > 1 && !EFI_ERROR (gBS->CheckEvent (Events[1]))) {
+      Signaled = 1;
+    }
+#endif
     Previous = Selected;
     if (Signaled == 0) {
+#if T733_USB_MENU
+      if (!UserActive && T733UsbPoll (&Selected)) {
+        break;
+      }
+#endif
       if (Builtin) {
         DrawRecoveryStatus (Ui, RecoveryStatus);
       }
@@ -316,6 +343,11 @@ UniXNUMenuRun (
         continue;
       }
 
+#if T733_USB_MENU
+      if (!UserActive) {
+        T733UsbStop ();
+      }
+#endif
       DrawKeyValue (Ui, &Key);
 
       if (!UserActive) {
@@ -353,6 +385,13 @@ UniXNUMenuRun (
 
   gBS->SetTimer (Timer, TimerCancel, 0);
   gBS->CloseEvent (Timer);
+#if T733_USB_MENU
+  if (!T733UsbStop ()) {
+    UniXNUUiDrawStatus (Ui, 2, L"USB did not stop. Power off before booting.");
+    gRT->ResetSystem (EfiResetShutdown, EFI_DEVICE_ERROR, 0, NULL);
+    CpuDeadLoop ();
+  }
+#endif
   return Selected;
 }
 
